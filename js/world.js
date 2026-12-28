@@ -20,6 +20,9 @@ const W = (() => {
         a[i] = v / u;
       }
     }
+    if (g.u) {                     // 1/u m 刻みの段差をならす (元の値から半目盛り以上は動かさない)
+      const q = .5 / u, o = a.slice(), w = g.w; for (let n = 0; n < 8; n++) for (let r = 1; r < g.h - 1; r++) for (let i = r * w + 1, e = r * w + w - 1; i < e; i++) { const m = (a[i - 1] + a[i + 1] + a[i - w] + a[i + w]) * .25; a[i] = m < o[i] - q ? o[i] - q : m > o[i] + q ? o[i] + q : m; }
+    }
     g.a = a; delete g.png;
     const s = g.s = new Float32Array(a.length);          // 傾斜 (岩の荒れ具合に使う)
     for (let r = 1; r < g.h - 1; r++) for (let q = 1; q < g.w - 1; q++) {
@@ -150,8 +153,12 @@ const W = (() => {
     if (!w.tab) { w.tab = []; for (let o = -72; o <= 72; o += 6) { const p = pos(w.s, o); w.tab.push(core(p.x, p.z, 0) - .4); } const t = w.tab.slice(); for (let i = 1; i < t.length - 1; i++) w.tab[i] = Math.abs(i * 6 - 72) <= 18 ? w.y : (t[i - 1] + t[i] + t[i + 1]) / 3; }
     const f = clamp((off + 72) / 6, 0, w.tab.length - 1.001), i = f | 0; return lerp(w.tab[i], w.tab[i + 1], f - i);
   }
+  // ヘルンリヒュッテ: 実在の位置 (s≈1583) はコースの真上なので、脇へ寄せて平らな敷地を造る
+  const HUT = (() => { const s = 1590, off = 35, p = pos(s, off); return { s, off, x: p.x, z: p.z, tx: p.tx, tz: p.tz, y: P(s) + 1.2 }; })();
+  const hutAt = (x, z) => { const dx = x - HUT.x, dz = z - HUT.z; return [dx * HUT.tx + dz * HUT.tz, -dx * HUT.tz + dz * HUT.tx]; };
   function h(x, z, step = 0) {
     let y = core(x, z, step); aux.w = null;
+    if (Math.abs(x - HUT.x) < 60 && Math.abs(z - HUT.z) < 60) { const [a, b] = hutAt(x, z), f = 1 - ss(0, 16, Math.hypot(Math.max(0, Math.abs(a - 7) - 27), Math.max(0, -13 - b, b - 9) * 1.3)); y = lerp(y, HUT.y - 1.6 - ss(8, 30, a) * 1.2, f * ss(15, 21, aux.on ? aux.off : 99)); }
     if (!aux.on || step > 16) return y;
     const s = aux.s, off = aux.off, k = aux.k;
     for (const w of waters) {
@@ -202,7 +209,7 @@ const W = (() => {
     for (let i = 0; i < n; i++) {
       const r1 = hash(a * 7 + i, b * 13), r2 = hash(a * 11, b * 5 + i), x = (a + r1) * OC, z = (b + r2) * OC;
       const g = base(x, z); if (g > 4300) continue;
-      const on = near(x, z); if (on && q.d < width(q.s) + (q.s > TOWN - 100 ? 4 : 5)) continue;
+      { const [a, b] = hutAt(x, z); if (Math.abs(a - 6) < 38 && Math.abs(b) < 24) continue; } const on = near(x, z); if (on && q.d < width(q.s) + (q.s > TOWN - 100 ? 4 : 5)) continue;
       const r3 = hash(a + i * 31, b + 17), sl = steep(x, z);
       if (g < 2290 && r3 < forest(x, z, g) * .95 && sl < 1.3) {
         if (window.townBlocked && townBlocked(x, z)) continue;
@@ -216,7 +223,7 @@ const W = (() => {
     if (cells.size > 9000) cells.clear();
     cells.set(k, l); return l;
   }
-  return { T, R, LEN, FIN, TOWN, OC, clamp, lerp, ss, hash, noise, base, steep, h, ground, near, track, at, pos, P, q, aux, waters, level, cliffs, ramps, rampY, width, line, forest, objs, initObstacles,
+  return { T, R, LEN, FIN, TOWN, OC, clamp, lerp, ss, hash, noise, base, steep, h, ground, near, track, at, pos, P, q, aux, waters, level, cliffs, HUT, hutAt, ramps, rampY, width, line, forest, objs, initObstacles,
     photo, load: async () => { await decode(T.inner); await decode(T.fine); await decode(T.outer);
       for (const [k, f] of [['near', 'data/ground.jpg'], ['far', 'data/ground_far.jpg']]) { const im = new Image(); im.src = f; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); photo[k] = c; if (k === 'near') { const d = x.getImageData(0, 0, c.width, c.height).data; photo.w = c.width; photo.h = c.height; photo.l = new Uint8Array(c.width * c.height); for (let i = 0; i < photo.l.length; i++) photo.l[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; } } } };
 })();

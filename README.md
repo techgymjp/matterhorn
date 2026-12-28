@@ -27,6 +27,7 @@ python3 -m http.server 8000
 | `js/view.js` | Three.js による描画 |
 | `js/game.js` | 物理・入力・進行・画面 |
 | `js/skier.js` | スキーヤーの体と動き |
+| `js/hut.js` | ヘルンリヒュッテの建物 |
 | `js/scene.js` | 季節・時刻・天候の組み合わせ |
 | `js/audio.js` | 効果音の生成とBGMの再生 |
 | `js/i18n.js` | 20言語のテキスト |

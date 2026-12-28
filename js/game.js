@@ -121,7 +121,7 @@ const Game = (() => {
     if (P.done) return; const x = P.pos.x, z = P.pos.z, a = Math.floor(x / W.OC), b = Math.floor(z / W.OC);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of W.objs(a + i, b + j)) { const r = o.r + .28; if ((x - o.x) ** 2 + (z - o.z) ** 2 < r * r && P.pos.y < o.y + o.h) return die(o.t ? 'c_tree' : 'c_rock'); }
     const h = townHit(x, z, .3); if (h && P.pos.y < (h.top || W.h(h.x, h.z) + h.h)) die('c_building');
-    const hut = W.pos(1650, 40); if (Math.hypot(x - hut.x, z - hut.z) < 9 && P.pos.y < W.h(hut.x, hut.z) + 11) die('c_building');
+    const [u, v] = W.hutAt(x, z), dy = P.pos.y - W.HUT.y; if (dy < .4 && Math.abs(u) < 20.8 && v > -14.9 && v < 8.8 || dy < 11 && Math.abs(u) < 19.2 && v > -7.7 && v < 7.7 || dy < -1.3 && Math.hypot(u - 29.6, v + 2) < 7.7) die('c_building');
   }
   function tumble(dt) {
     P.vel.y -= 9.81 * dt; P.pos.addScaledVector(P.vel, dt); const y = W.ground(P.pos.x, P.pos.z), w = P.cause === 'c_water';
