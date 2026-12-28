@@ -188,6 +188,19 @@ const Game = (() => {
     const f = (tall ? 74 : 62) + clamp(sp - 12, 0, 40) * (near ? .24 : .42); c.fov += (f - c.fov) * (1 - Math.exp(-dt * 4)); c.updateProjectionMatrix();
   }
 
+  // スタートの演出: 山全体が見える遠くから頂上のまわりを回り込み、いつものカメラの位置に収まる。タップやキーで早送り
+  const INTRO = 3.6; let intro = 0, introV = 1, introF = 0;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  function introCam(dt) {
+    const c = V.cam; if (introF) c.fov = introF; camera(dt); introF = c.fov; intro = Math.max(0, intro - dt * introV);
+    if (!intro) { introF = 0; $('hud').hidden = false; toast(env.label); return; }
+    const u = clamp((INTRO - .5 - intro) / (INTRO - .5), 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10), k = 1 - e;
+    t1.copy(c.position).sub(P.pos); const r = t1.length(), yaw = Math.atan2(t1.x, t1.z) + 2.35 * k, el = Math.asin(t1.y / r) * e + .02 * k, R = r * Math.pow(1500 / r, k), h = Math.cos(el) * R;
+    c.position.set(P.pos.x + Math.sin(yaw) * h, P.pos.y + Math.sin(el) * R, P.pos.z + Math.cos(yaw) * h); const g = W.ground(c.position.x, c.position.z) + 1.2; if (c.position.y < g) c.position.y = g;
+    t2.copy(P.pos); t2.y += 1 - R * .16 * k; t2.lerp(look, e); c.lookAt(t2); c.fov = introF * e + 46 * k; c.updateProjectionMatrix();
+  }
+  addEventListener('pointerdown', () => { if (intro && intro < INTRO - .2) introV = 5; }); addEventListener('keydown', () => { if (intro && intro < INTRO - .2) introV = 5; });
+
   // ---- 見た目・音 ----
   let trT = 0, spT = 0;
   function fx(dt) {
@@ -219,9 +232,9 @@ const Game = (() => {
 
   // ---- 画面 ----
   const show = id => { for (const e of ['title', 'result', 'pause', 'howto', 'offer']) $(e).hidden = e !== id; Ads.setBanner(['title', 'result', 'pause', 'howto'].includes(id)); };
-  function toTitle() { state = 'title'; paused = false; $('hud').hidden = true; V.G.sk.visible = V.G.blob.visible = false; V.avalStep(0, 0, 0); V.trackReset(); show('title'); if (used) dress(); Snd.music('title'); ['wind', 'carve', 'rumble', 'water'].forEach(n => Snd.set(n, 0)); }
+  function toTitle() { state = 'title'; intro = 0; paused = false; $('hud').hidden = true; V.G.sk.visible = V.G.blob.visible = false; V.avalStep(0, 0, 0); V.trackReset(); show('title'); if (used) dress(); Snd.music('title'); ['wind', 'carve', 'rumble', 'water'].forEach(n => Snd.set(n, 0)); }
   let env, used = false; function dress(o) { env = o || Scene.pick(); used = false; V.setScene(env); }
-  function play() { Snd.start(); if (used) dress(); used = true; Snd.music('play', .5); reset(); let n = 0; while (V.terrain(P.pos, 60) && n++ < 40); V.objects(P.pos); state = 'play'; paused = false; V.G.sk.visible = true; redo = 0; snaps = []; snT = 0; hold = 0; $('hud').hidden = false; $('combo').textContent = ''; $('off').hidden = true; show(null); input.x = input.y = 0; input.jump = false; keys.clear(); toast(env.label); }
+  function play(opening) { Snd.start(); if (used) dress(); used = true; Snd.music('play', .5); reset(); let n = 0; while (V.terrain(P.pos, 60) && n++ < 40); V.objects(P.pos); state = 'play'; paused = false; V.G.sk.visible = true; redo = 0; snaps = []; snT = 0; hold = 0; $('hud').hidden = false; $('combo').textContent = ''; $('off').hidden = true; show(null); input.x = input.y = 0; input.jump = false; keys.clear(); intro = introF = 0; introV = 1; if (opening && !still.matches) { intro = INTRO; $('hud').hidden = true; } else toast(env.label); }
   function result() {
     const win = state === 'goal'; state = 'end'; if (win) setTimeout(() => { if (state === 'end') Snd.music('town'); }, 2600); $('hud').hidden = true; const nb = P.score > best; if (nb) { best = P.score; try { localStorage.setItem('mh_best', best); } catch (e) {} }
     $('result').className = 'scr ' + (win ? 'win' : 'lose'); $('rt').textContent = win ? TX.goal : TX.over; $('rc').textContent = win ? '' : TX[P.cause];
@@ -250,7 +263,7 @@ const Game = (() => {
     if (Ads.showing || busy) return;
     if (!$('howto').hidden) toTop(); else if (state === 'offer') giveUp(); else if (state === 'play') paused ? resume() : setPause(true); else if (state === 'title' || state === 'end' || state === 'load') plugin('App').exitApp();
   });
-  const start = () => viaAd(play), resume = () => viaAd(() => setPause(false)), toTop = () => viaAd(() => show('title')), quit = () => viaAd(() => { Snd.pause(false); toTitle(); });
+  const start = () => viaAd(() => play(true)), again = () => viaAd(() => play()), resume = () => viaAd(() => setPause(false)), toTop = () => viaAd(() => show('title')), quit = () => viaAd(() => { Snd.pause(false); toTitle(); });
   function touch() {
     const pad = $('pad'), nub = $('nub'), J = $('jump'); let id = null, ox, oy; const R = 52;
     pad.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; try { pad.setPointerCapture(id); } catch (x) {} ox = e.clientX; oy = e.clientY; nub.style.cssText = `left:${ox}px;top:${oy}px;opacity:1`; nub.firstElementChild.style.transform = ''; });
@@ -266,6 +279,7 @@ const Game = (() => {
   function frame(now) {
     requestAnimationFrame(frame); const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (paused || Ads.showing) return; clock += dt;
     if (state === 'offer' && !watching) { offT -= dt; $('obar').style.transform = `scaleX(${Math.max(0, offT / WAIT)})`; if (offT <= 0) giveUp(); }
+    if (intro) { V.pose(P, dt); introCam(dt); V.objects(P.pos); hud(dt); V.render(clock, P.pos, ms); return; }
     if (hold > 0) { const a = Math.ceil(hold / .8); hold -= dt; if (hold <= 0) toast('GO!'); else if (a !== holdN) toast(holdN = a); if (hold <= 0) holdN = 0; V.pose(P, dt); camera(dt); V.objects(P.pos); hud(dt); V.render(clock, P.pos, ms); return; }
     if (state === 'title') { camera(dt); V.terrain(V.cam.position, 6); V.objects(V.cam.position); V.render(clock, V.cam.position, ms); return; }
     if (state !== 'end') { acc += dt; while (acc >= H) { step(H); acc -= H; } if (state === 'dead' || state === 'goal') { endT += dt; if (endT > (state === 'goal' ? 3 : canRedo() ? 2.3 : 1.9)) canRedo() ? offer() : result(); } } else if (P.dead) step(dt);
@@ -287,7 +301,7 @@ const Game = (() => {
     $('bar').style.width = '100%'; await tick();
     let pd = 'M0 48', x; for (x = 0; x <= 200; x += 2) pd += `L${x} ${(4 + (4478 - W.P(x / 200 * W.LEN)) / 2860 * 40).toFixed(1)}`; $('prof').setAttribute('d', pd + 'L200 48Z'); $('cps').innerHTML = W.R.cps.slice(0, 2).map(c => { const X = c.s / W.LEN * 200; return `<path d="M${X} ${4 + (4478 - W.P(c.s)) / 2860 * 40}V48" />`; }).join('');
     addEventListener('pointerup', () => Snd.start(), { once: true }); addEventListener('keydown', () => Snd.start(), { once: true }); touch(); if (!Snd.on) { document.querySelectorAll('.snd').forEach(b => b.classList.add('mute')); }
-    $('start').onclick = $('retry').onclick = start; $('menu').onclick = $('quit').onclick = quit; $('owatch').onclick = watchAd; $('ogive').onclick = giveUp; $('how').onclick = () => show('howto'); $('hclose').onclick = toTop; $('resume').onclick = resume; $('pbtn').onclick = () => setPause(true); document.querySelectorAll('.snd').forEach(b => b.onclick = sound);
+    $('start').onclick = start; $('retry').onclick = again; $('menu').onclick = $('quit').onclick = quit; $('owatch').onclick = watchAd; $('ogive').onclick = giveUp; $('how').onclick = () => show('howto'); $('hclose').onclick = toTop; $('resume').onclick = resume; $('pbtn').onclick = () => setPause(true); document.querySelectorAll('.snd').forEach(b => b.onclick = sound);
     $('share').onclick = e => { if (plugin('Share')) { e.preventDefault(); plugin('Share').share({ text: $('share').dataset.text + '\n' + SHARE_URL }).catch(() => {}); return; } if (V.Q && navigator.share) { e.preventDefault(); navigator.share({ text: $('share').dataset.text, url: SHARE_URL }).catch(() => {}); } };
     if (NATIVE) { document.querySelector('.app').hidden = false; $('ver').textContent = window.APP_VERSION || ''; $('adset').onclick = () => Ads.showPrivacyOptions(); Ads.initDone.then(() => { $('adset').hidden = !Ads.privacyOptionsRequired; }); }
     $('load').hidden = true; toTitle(); last = performance.now(); requestAnimationFrame(frame); document.body.dataset.ready = 1;
