@@ -18,7 +18,7 @@ const Game = (() => {
   function normal(x, z, o) { const e = .7, a = W.ground(x - e, z), b = W.ground(x + e, z), c = W.ground(x, z - e), d = W.ground(x, z + e); return o.set(a - b, 2 * e, c - d).normalize(); }
   function die(c) {
     if (P.dead || P.done) return; P.dead = true; P.cause = c; endT = 0; state = 'dead';
-    Snd.play(c === 'c_water' ? 'splash' : 'crash', 1); V.burst(P.pos, 90, 7, 7, .8, 1.2, c === 'c_water' ? V.RGB.water : V.RGB.snow, P.vel);
+    Snd.play(c === 'c_water' ? 'splash' : 'crash', 1); Snd.music('off', .15); setTimeout(() => Snd.play('over', .8), 700); V.burst(P.pos, 90, 7, 7, .8, 1.2, c === 'c_water' ? V.RGB.water : V.RGB.snow, P.vel);
     if (navigator.vibrate) try { navigator.vibrate(180); } catch (e) {}
   }
   const t1 = v3(), t2 = v3(), t3 = v3(), d = v3();
@@ -104,7 +104,7 @@ const Game = (() => {
       const g = gs[P.gate++]; if (Math.abs(P.off - g.off) < g.hw + .4 && P.s - g.s < 15) { P.combo++; P.bonus += 40 + Math.min(P.combo, 15) * 10; Snd.play('gate', .8, 1 + Math.min(P.combo, 12) * .05); $('combo').textContent = P.combo > 1 ? '×' + P.combo : ''; } else { P.combo = 0; $('combo').textContent = ''; }
     }
     const cps = W.R.cps; if (P.cp < 2 && P.s > cps[P.cp].s) { const c = cps[P.cp++]; P.bonus += 500; toast(place(c, P.cp - 1), Math.round(P.pos.y).toLocaleString() + ' m  +500', 'cp'); Snd.play('trick', .8); }
-    if (!P.done && P.s >= W.FIN && D < 14) { P.done = true; state = 'goal'; endT = 0; P.bonus += 3000 + Math.max(0, Math.round((420 - time) * 25)); Snd.play('goal', 1); V.confetti(P.pos); }
+    if (!P.done && P.s >= W.FIN && D < 14) { P.done = true; state = 'goal'; endT = 0; P.bonus += 3000 + Math.max(0, Math.round((420 - time) * 25)); Snd.music('off', .12); Snd.play('goal', 1); V.confetti(P.pos); }
     if (!P.done) P.score = Math.round((4478 - P.alt) + P.bonus);
     for (const w of W.waters) if (P.warned !== w && w.s - w.a - P.s > 0 && w.s - w.a - P.s < 130) { P.warned = w; toast(TX.n_water, '', 'warn'); }
     if (D > 115 && !P.done) { P.lostT += dt; $('off').hidden = false; if (D > 290 || P.lostT > 14) die('c_lost'); } else { P.lostT = 0; $('off').hidden = true; }
@@ -130,7 +130,7 @@ const Game = (() => {
   }
 
   // ---- カメラ ----
-  let camP = null, camD = v3(0, 0, -1), look = v3(), shake = 0;
+  let camP, camL = null, camD = v3(0, 0, -1), look = v3(), shake = 0;
   function camera(dt) {
     const c = V.cam;
     if (state === 'title' || state === 'load') {
@@ -138,11 +138,14 @@ const Game = (() => {
     }
     const sp = spd(); t1.copy(P.vel); if (sp < 2 || P.dead) t1.copy(camD); else t1.normalize(); t1.y = clamp(t1.y, -.8, .25);
     camD.lerp(t1, 1 - Math.exp(-dt * 4.5)).normalize();
-    const dist = 6.3 + sp * .045 + (P.dead ? 3 : 0); t2.copy(P.pos).addScaledVector(camD, -dist); t2.y += 2.5 + (P.ground ? 0 : .5);
+    // スマホは画面が小さいので選手のすぐ後ろまで寄る。追従の遅れで離れないよう、選手の移動ぶんは先に足しておく
+    const near = V.Q, tall = innerWidth < innerHeight, dist = near ? (tall ? 4 : 3.9) + sp * .012 + (P.dead ? 2.4 : 0) : 6.3 + sp * .045 + (P.dead ? 3 : 0);
+    if (near && camP && camL && camL.distanceToSquared(P.pos) < 100) camP.add(P.pos).sub(camL); (camL || (camL = P.pos.clone())).copy(P.pos);
+    t2.copy(P.pos).addScaledVector(camD, -dist); t2.y += (near ? 1.95 : 2.5) + (P.ground ? 0 : near ? .25 : .5);
     if (!camP) camP = t2.clone(); camP.lerp(t2, 1 - Math.exp(-dt * 14)); const g = W.ground(camP.x, camP.z) + 1; if (camP.y < g) camP.y = g;
     c.position.copy(camP); shake *= Math.exp(-dt * 6); const gap = P.avOn && !P.dead ? clamp(1 - (P.s - P.av) / 90, 0, 1) * P.avS : 0, k = shake + gap * .12; if (k > .002) { c.position.x += (Math.random() - .5) * k; c.position.y += (Math.random() - .5) * k; }
-    look.copy(P.pos).addScaledVector(camD, 6); look.y += 1.1; c.lookAt(look); c.rotateZ(-P.lean * .06);
-    const f = (innerWidth < innerHeight ? 74 : 62) + clamp(sp - 12, 0, 40) * .42; c.fov += (f - c.fov) * (1 - Math.exp(-dt * 4)); c.updateProjectionMatrix();
+    look.copy(P.pos).addScaledVector(camD, 6); look.y += near ? (tall ? 1.35 : 1) : 1.1; c.lookAt(look); c.rotateZ(-P.lean * .06);
+    const f = (tall ? 74 : 62) + clamp(sp - 12, 0, 40) * (near ? .24 : .42); c.fov += (f - c.fov) * (1 - Math.exp(-dt * 4)); c.updateProjectionMatrix();
   }
 
   // ---- 見た目・音 ----
@@ -156,9 +159,10 @@ const Game = (() => {
       for (let i = 0; i < n; i++) { const e = P.water ? Math.random() < .5 ? -1 : 1 : sd, r = (.5 + Math.random()) * (P.water ? 4.5 : 3.2); V.emit(P.pos.x - f.x * .5 - f.z * e * .2, P.pos.y + .1, P.pos.z - f.z * .5 + f.x * e * .2, P.vel.x * .55 - f.z * e * r, P.vel.y * .5 + 1 + Math.random() * (P.water ? 5 : 2.6), P.vel.z * .55 + f.x * e * r, .22 + Math.random() * .5, .35 + Math.random() * .5, P.water ? V.RGB.water : V.RGB.snow, .7); }
     } else spT = 0;
     V.G.blob.visible = !P.dead; const gy = P.water ? W.level(P.water, P.off) : W.ground(P.pos.x, P.pos.z), h = Math.max(0, P.pos.y - gy); V.G.blob.position.set(P.pos.x, gy + .07, P.pos.z); V.G.blob.scale.setScalar(.55 + h * .1); V.G.blob.material.opacity = (V.Q ? .34 : .2) / (1 + h * .12); q0.setFromUnitVectors(UP, P.n); V.G.blob.quaternion.copy(q0);
-    const gap = P.avOn ? P.s - P.av : 999; V.avalStep(P.av, clock, P.avOn ? P.avS : 0);
+    mood(); const gap = P.avOn ? P.s - P.av : 999; V.avalStep(P.av, clock, P.avOn ? P.avS : 0);
     Snd.set('wind', clamp(sp / 45, 0, 1) * .55 + (P.ground ? 0 : .12), .7 + sp / 45); Snd.set('carve', on && !P.water ? clamp(slide * .42 + sp / 220, 0, .7) : 0, .7 + sp / 60); Snd.set('water', on && P.water ? .7 : 0); Snd.set('rumble', P.avOn ? clamp(1.1 - gap / 170, .15, 1) * P.avS : 0);
   }
+  const mood = () => { if (state === 'play') Snd.music(P.s > W.TOWN + 20 ? 'town' : P.avOn && P.s - P.av < 130 ? 'aval' : spd() > 31 ? 'fast' : 'play', 1.2); };
   const q0 = new THREE.Quaternion(), UP = v3(0, 1, 0);
 
   // ---- HUD ----
@@ -175,10 +179,11 @@ const Game = (() => {
 
   // ---- 画面 ----
   const show = id => { for (const e of ['title', 'result', 'pause', 'howto']) $(e).hidden = e !== id; };
-  function toTitle() { state = 'title'; paused = false; clock = 0; $('hud').hidden = true; V.G.sk.visible = V.G.blob.visible = false; V.avalStep(0, 0, 0); V.trackReset(); show('title'); ['wind', 'carve', 'rumble', 'water'].forEach(n => Snd.set(n, 0)); }
-  function play() { Snd.start(); reset(); let n = 0; while (V.terrain(P.pos, 60) && n++ < 40); V.objects(P.pos); state = 'play'; paused = false; V.G.sk.visible = true; $('hud').hidden = false; $('combo').textContent = ''; $('off').hidden = true; show(null); input.x = input.y = 0; input.jump = false; keys.clear(); }
+  function toTitle() { state = 'title'; paused = false; $('hud').hidden = true; V.G.sk.visible = V.G.blob.visible = false; V.avalStep(0, 0, 0); V.trackReset(); show('title'); if (used) dress(); Snd.music('title'); ['wind', 'carve', 'rumble', 'water'].forEach(n => Snd.set(n, 0)); }
+  let env, used = false; function dress(o) { env = o || Scene.pick(); used = false; V.setScene(env); }
+  function play() { Snd.start(); if (used) dress(); used = true; Snd.music('play', .5); reset(); let n = 0; while (V.terrain(P.pos, 60) && n++ < 40); V.objects(P.pos); state = 'play'; paused = false; V.G.sk.visible = true; $('hud').hidden = false; $('combo').textContent = ''; $('off').hidden = true; show(null); input.x = input.y = 0; input.jump = false; keys.clear(); toast(env.label); }
   function result() {
-    const win = state === 'goal'; state = 'end'; $('hud').hidden = true; const nb = P.score > best; if (nb) { best = P.score; try { localStorage.setItem('mh_best', best); } catch (e) {} }
+    const win = state === 'goal'; state = 'end'; if (win) setTimeout(() => { if (state === 'end') Snd.music('town'); }, 2600); $('hud').hidden = true; const nb = P.score > best; if (nb) { best = P.score; try { localStorage.setItem('mh_best', best); } catch (e) {} }
     $('result').className = 'scr ' + (win ? 'win' : 'lose'); $('rt').textContent = win ? TX.goal : TX.over; $('rc').textContent = win ? '' : TX[P.cause];
     const alt = Math.max(1600, Math.round(P.alt)); $('ra').textContent = alt.toLocaleString('en') + ' m'; $('rm').textContent = fmt(time); $('rs').textContent = P.score.toLocaleString('en'); $('rb').textContent = best.toLocaleString('en'); $('rn').hidden = !nb;
     const text = tf(win ? 's_goal' : 's_over', { s: P.score.toLocaleString('en'), t: fmt(time), a: alt.toLocaleString('en') }) + '\n#techgym'; $('share').dataset.text = text;
@@ -222,9 +227,9 @@ const Game = (() => {
   async function boot() {
     setLang(detectLang()); document.body.classList.toggle('touch', V.Q || 'ontouchstart' in window);
     const sel = $('lang'); for (const l in LANGS) { const o = document.createElement('option'); o.value = l; o.textContent = LANGS[l][0]; sel.append(o); } sel.value = LANG; sel.onchange = () => setLang(sel.value);
-    let n = 0; const bar = async (k = 1) => { n += k; $('bar').style.width = Math.min(100, n / 30 * 100) + '%'; await tick(); };
+    let n = 0; const bar = async (k = 1) => { n += k; $('bar').style.width = Math.min(100, n / 34 * 100) + '%'; await tick(); };
     try {
-      await bar(); await W.load(); await bar(4); V.townData(); W.initObstacles(); await bar(); V.init($('c')); await bar(5); reset(); state = 'title'; camera(0);
+      await bar(); await W.load(); await bar(4); V.townData(); W.initObstacles(); await bar(); V.init($('c')); await bar(5); reset(); state = 'title'; camera(0); dress();
       for (let i = 0, l = 1; l && i < 60; i++) { l = V.terrain(V.cam.position, 60); if (i % 5 === 0) await bar(.6); }
       for (let i = 0, l = 1; l && i < 40; i++) { l = V.terrain(P.pos, 60); if (i % 5 === 0) await bar(.5); }
       V.objects(P.pos); V.G.sk.visible = true; V.compile();
@@ -232,11 +237,11 @@ const Game = (() => {
     } catch (e) { console.error(e); $('loadmsg').textContent = String(e.message || e); return; }
     $('bar').style.width = '100%'; await tick();
     let pd = 'M0 48', x; for (x = 0; x <= 200; x += 2) pd += `L${x} ${(4 + (4478 - W.P(x / 200 * W.LEN)) / 2860 * 40).toFixed(1)}`; $('prof').setAttribute('d', pd + 'L200 48Z'); $('cps').innerHTML = W.R.cps.slice(0, 2).map(c => { const X = c.s / W.LEN * 200; return `<path d="M${X} ${4 + (4478 - W.P(c.s)) / 2860 * 40}V48" />`; }).join('');
-    touch(); if (!Snd.on) { document.querySelectorAll('.snd').forEach(b => b.classList.add('mute')); }
+    addEventListener('pointerup', () => Snd.start(), { once: true }); addEventListener('keydown', () => Snd.start(), { once: true }); touch(); if (!Snd.on) { document.querySelectorAll('.snd').forEach(b => b.classList.add('mute')); }
     $('start').onclick = $('retry').onclick = play; $('menu').onclick = $('quit').onclick = () => { Snd.pause(false); toTitle(); }; $('how').onclick = () => show('howto'); $('hclose').onclick = () => show('title'); $('resume').onclick = () => setPause(false); $('pbtn').onclick = () => setPause(true); document.querySelectorAll('.snd').forEach(b => b.onclick = sound);
     $('share').onclick = e => { if (V.Q && navigator.share) { e.preventDefault(); navigator.share({ text: $('share').dataset.text, url: SHARE_URL }).catch(() => {}); } };
     $('load').hidden = true; toTitle(); last = performance.now(); requestAnimationFrame(frame); document.body.dataset.ready = 1;
   }
-  return { boot, input, step, play, reset, get P() { return P; }, get state() { return state; }, get time() { return time; }, set state(s) { state = s; }, camera, setPause };
+  return { boot, input, step, play, reset, get P() { return P; }, get state() { return state; }, get time() { return time; }, set state(s) { state = s; }, camera, setPause, dress };
 })();
 Game.boot();

@@ -196,6 +196,7 @@ def png16(a):
     b = io.BytesIO(); Image.fromarray(im).save(b, 'PNG', optimize=True)
     return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()
 out = {
+    'origin': [X0 * 256 + int(c0), Y0 * 256 + int(r0)],
     'inner': {'x': round(ix, 2), 'z': round(iz, 2), 'step': round(STEP, 5), 'w': IW, 'h': IH, 'png': png16(inner)},
     'outer': {'x': round(-sx * MO, 2), 'z': round(-sy * MO, 2), 'step': round(MO * 2, 5), 'w': OW, 'h': OH, 'png': png16(outer)},
     'route': {'ds': DS, 'x': P[:, 0].round(1).tolist(), 'z': P[:, 1].round(1).tolist(), 'y': y.round(2).tolist(), 'cps': cps},

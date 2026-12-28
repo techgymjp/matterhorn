@@ -187,11 +187,13 @@ const W = (() => {
       put({ x: p.x, z: p.z, y, t: tree ? 1 : 0, sz, r: tree ? .55 : sz * .8, h: tree ? 7 * sz : sz * 1.1, a: hash(i, 2) * 6.3 });
     }
   }
-  const forest = (x, z, y) => ss(-.25, .35, noise(x / 160, z / 160) + (1950 - y) / 900) * (1 - ss(2130, 2290, y)) ;
+  // 森: 衛星写真で暗い所に木を生やす (ゲレンデの切り開きも写真どおりに残る)
+  const photo = {}; const lum = (x, z) => { const g = T.inner, i = (x - g.x) / ((g.w - 1) * g.step) * photo.w | 0, j = (z - g.z) / ((g.h - 1) * g.step) * photo.h | 0; return i < 0 || j < 0 || i >= photo.w || j >= photo.h ? .5 : photo.l[j * photo.w + i] / 255; };
+  const forest = (x, z, y) => y > 2300 ? 0 : (1 - ss(.50, .74, lum(x, z))) * (1 - ss(2160, 2300, y)) * (.55 + .45 * ss(-.4, .2, noise(x / 60, z / 60)));
   function objs(a, b) {
     const k = key(a, b); let l = cells.get(k); if (l) return l;
     l = (special.get(k) || []).slice();
-    const n = 3;
+    const n = 5;
     for (let i = 0; i < n; i++) {
       const r1 = hash(a * 7 + i, b * 13), r2 = hash(a * 11, b * 5 + i), x = (a + r1) * OC, z = (b + r2) * OC;
       const g = base(x, z); if (g > 4300) continue;
@@ -210,5 +212,6 @@ const W = (() => {
     cells.set(k, l); return l;
   }
   return { T, R, LEN, FIN, TOWN, OC, clamp, lerp, ss, hash, noise, base, steep, h, ground, near, track, at, pos, P, q, aux, waters, level, cliffs, ramps, rampY, width, line, forest, objs, initObstacles,
-    load: async () => { await decode(T.inner); await decode(T.outer); } };
+    photo, load: async () => { await decode(T.inner); await decode(T.outer);
+      for (const [k, f] of [['near', 'data/ground.jpg'], ['far', 'data/ground_far.jpg']]) { const im = new Image(); im.src = f; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); photo[k] = c; if (k === 'near') { const d = x.getImageData(0, 0, c.width, c.height).data; photo.w = c.width; photo.h = c.height; photo.l = new Uint8Array(c.width * c.height); for (let i = 0; i < photo.l.length; i++) photo.l[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; } } } };
 })();

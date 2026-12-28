@@ -1,0 +1,69 @@
+<!DOCTYPE html><meta charset="utf-8"><title>BGM</title><script>
+// BGM の楽譜と音色。tools/build_bgm.py がこのページを開いて audio/*.mp3 に書き出す
+const LITE = false, ac = new OfflineAudioContext(2, 1, 32000), rnd = () => Math.random() * 2 - 1;
+function lp(k) { let y = 0; return x => y += (x - y) * k; }
+  // ---------------- BGM: 弦の刻み + アルプホルンの主題 (自然倍音の音だけで書いた旋律と山びこ) + 大太鼓。3 層を同期ループさせ、場面で混ぜ方を変える ----------------
+  const BPM = 104, BT = 60 / BPM, BARS = 24, LEN = BARS * 4 * BT, hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const D = [38, 62, 66, 69], AC = [37, 61, 64, 69], Bm = [35, 62, 66, 71], G = [31, 62, 67, 71], DF = [42, 62, 66, 69], A = [33, 61, 64, 69], Em = [40, 64, 67, 71], Gh = [31, 62, 67, 74], Ah = [33, 64, 69, 73];
+  const CH = [D, AC, Bm, G, DF, G, A, A, Bm, G, D, A, Bm, G, Em, A, Gh, Ah, Bm, DF, G, A, D, D];
+  const MEL = [[57, 1, 62, 3], [69, 3, 0, 1], [66, 1, 69, .5, 66, .5, 62, 2], [74, 3, 0, 1], [69, 1, 74, 3], [74, 3, 69, 1], [76, 4], [69, 2, 0, 2],
+    [78, 3, 76, 1], [74, 4], [69, 1, 74, 1, 78, 2], [76, 3, 0, 1], [78, 1.5, 76, .5, 74, 2], [74, 1, 69, 3], [76, 2, 74, 2], [76, 3, 69, 1],
+    [74, 1, 78, 1, 81, 2], [81, 1, 76, 3], [78, 3, 74, 1], [69, 2, 74, 2], [74, 1, 78, 1, 81, 2], [76, 2, 69, 2], [74, 4], [0, 4]];
+  async function render(build, len, loop = true) {
+    const rate = LITE ? 22050 : 32000, ch = LITE ? 1 : 2, tail = 3, OC = window.OfflineAudioContext || window.webkitOfflineAudioContext, o = new OC(ch, Math.ceil((len + tail) * rate), rate);
+    const ir = o.createBuffer(ch, rate * 2.4 | 0, rate); for (let c = 0; c < ch; c++) { const d = ir.getChannelData(c), f = lp(.35); for (let i = 0; i < d.length; i++) d[i] = f(rnd()) * Math.pow(1 - i / d.length, 2.6); }
+    const out = o.createGain(), rev = o.createConvolver(), wet = o.createGain(), dry = o.createGain(); rev.buffer = ir; wet.gain.value = .5; dry.gain.value = .8; out.connect(dry).connect(o.destination); out.connect(rev).connect(wet).connect(o.destination);
+    build(o, out); const r = await o.startRendering(); if (!loop) return r;
+    const n = Math.round(len * rate), b = ac.createBuffer(ch, n, rate); for (let c = 0; c < ch; c++) { const s = r.getChannelData(c), d = b.getChannelData(c); d.set(s.subarray(0, n)); for (let i = n; i < s.length; i++) d[i - n] += s[i]; } return b;
+  }
+  function voice(o, out, t, m, dur, v, { wave = 'sawtooth', det = [-7, 6], cut = 1800, cut2 = cut, at = .05, rel = .2, pan = 0, vib = 0 }) {
+    const f = o.createBiquadFilter(), g = o.createGain(); f.type = 'lowpass'; f.Q.value = .6; f.frequency.setValueAtTime(cut * .5, t); f.frequency.linearRampToValueAtTime(cut2, t + at * 1.6); f.frequency.linearRampToValueAtTime(cut * .8, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + at); g.gain.setValueAtTime(v * .85, t + Math.max(at, dur - rel * .4)); g.gain.linearRampToValueAtTime(0, t + dur + rel);
+    let e = g; if (pan && o.createStereoPanner && !LITE) { const p = o.createStereoPanner(); p.pan.value = pan; g.connect(p); e = p; } f.connect(g); e.connect(out);
+    for (const d of LITE ? det.slice(0, 2) : det) { const s = o.createOscillator(); s.type = wave; s.frequency.value = hz(m); s.detune.value = d; if (vib) { const l = o.createOscillator(), a = o.createGain(); l.frequency.value = 5.2; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vib, t + .5); l.connect(a).connect(s.detune); l.start(t); l.stop(t + dur + rel); } s.connect(f); s.start(t); s.stop(t + dur + rel); }
+  }
+  // アルプホルン: 木管の丸い倍音構成、音の頭のしゃくり、息のノイズ、谷に返る山びこ
+  function horn(o, out, t, m, d, v) {
+    if (!o.ah) { const a = [0, 1, .62, .42, .30, .16, .11, .06, .045, .025, .018, .01], re = new Float32Array(a.length); o.ah = o.createPeriodicWave(re, new Float32Array(a)); const e = o.ahOut = o.createGain(); e.connect(out);
+      [[.58, .34, 1500, -.6], [1.04, .20, 1100, .6], [1.62, .11, 800, -.3]].forEach(([dt, g, c, pn]) => { const q = o.createDelay(3), f = o.createBiquadFilter(), w = o.createGain(); q.delayTime.value = dt; f.type = 'lowpass'; f.frequency.value = c; w.gain.value = g; let z = w; if (!LITE && o.createStereoPanner) { z = o.createStereoPanner(); z.pan.value = pn; w.connect(z); } e.connect(q).connect(f).connect(w); z.connect(out); }); }
+    const f = o.createBiquadFilter(), g = o.createGain(), end = t + d * .97, F = hz(m); f.type = 'lowpass'; f.Q.value = .9; f.frequency.setValueAtTime(F * 1.4, t); f.frequency.linearRampToValueAtTime(F * 4.2, t + .16); f.frequency.linearRampToValueAtTime(F * 3, end);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * .8, t + .075); g.gain.linearRampToValueAtTime(v, t + Math.min(.5, d * .5)); g.gain.setValueAtTime(v, Math.max(t + .5, end - .12)); g.gain.linearRampToValueAtTime(0, Math.max(t + .5, end - .12) + .26); f.connect(g).connect(o.ahOut);
+    for (const [dt, q] of [[-2, 1], [3, .5]]) { const s = o.createOscillator(), w = o.createGain(), l = o.createOscillator(), a = o.createGain(); w.gain.value = q; s.setPeriodicWave(o.ah); s.frequency.setValueAtTime(F * .965, t); s.frequency.exponentialRampToValueAtTime(F, t + .09); s.detune.value = dt; l.frequency.value = 4.4; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(d > 1 ? 6 : 0, t + 1.1); l.connect(a).connect(s.detune); s.connect(w).connect(f); s.start(t); l.start(t); s.stop(t + d + .6); l.stop(t + d + .6); }
+    nz(o, o.ahOut, t, v * .09, .12, 900);
+  }
+  const hit = (o, out, t, v, f = 62, dec = .5) => { const s = o.createOscillator(), g = o.createGain(); s.frequency.setValueAtTime(f * 2.1, t); s.frequency.exponentialRampToValueAtTime(f, t + .07); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + dec); s.connect(g).connect(out); s.start(t); s.stop(t + dec); };
+  let nb; const nz = (o, out, t, v, dec, hp) => { if (!nb || nb.sampleRate !== o.sampleRate) { nb = o.createBuffer(1, o.sampleRate * 2, o.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd(); } const s = o.createBufferSource(), f = o.createBiquadFilter(), g = o.createGain(); s.buffer = nb; f.type = 'highpass'; f.frequency.value = hp; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + dec); s.connect(f).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + dec); };
+  const layers = {
+    str(o, out) { CH.forEach((c, b) => { const t = b * 4 * BT, hi = b >= 16; c.slice(1).forEach((m, i) => voice(o, out, t, m - (i ? 0 : 12), 4 * BT, .030, { det: [-9, 0, 8], cut: hi ? 2300 : 1500, at: .35, rel: .5, pan: (i - 1) * .5 })); voice(o, out, t, c[0], 4 * BT, .085, { det: [-3, 4], cut: 420, at: .04, rel: .2 });
+      const pt = [0, 2, 1, 2, 3, 2, 1, 2]; for (let k = 0; k < 16; k++) { const m = c[1 + pt[k % 8] % 3] + (pt[k % 8] === 3 ? 12 : 0) - 12; voice(o, out, t + k * BT / 4, m + (hi ? 12 : 0), BT * .16, k % 4 ? .030 : .052, { det: [-6, 6], cut: 2100, at: .012, rel: .07, pan: .3 }); } }); },
+    mel(o, out) { MEL.forEach((l, b) => { let t = b * 4 * BT; for (let i = 0; i < l.length; i += 2) { if (l[i]) { horn(o, out, t, l[i], l[i + 1] * BT, .20); if (b >= 8 && l[i] > 66) horn(o, out, t, { 69: 66, 74: 69, 76: 69, 78: 74, 81: 78 }[l[i]], l[i + 1] * BT, .085); } t += l[i + 1] * BT; } }); },
+    drm(o, out) { for (let b = 0; b < BARS; b++) { const t = b * 4 * BT, hi = b >= 16; [[0, 1], [1.5, .55], [2, .85], [3, .5], [3.5, .7]].forEach(([k, v]) => hit(o, out, t + k * BT, v * .5, 52, .7)); if (b % 8 === 7) for (let k = 0; k < 16; k++) hit(o, out, t + (2 + k / 8) * BT, .1 + k * .022, 74, .35); for (let k = 0; k < 16; k++) nz(o, out, t + k * BT / 4, (k % 4 === 2 ? .05 : .022) * (hi ? 1.4 : 1), .05, 6500); nz(o, out, t + BT, .13, .22, 1400); nz(o, out, t + 3 * BT, .16, .25, 1400); if (b % 8 === 0) nz(o, out, t, .22, 2.2, 3500); } },
+  };
+  // 街の曲: シュヴィーツァーエルゲリ (スイスのボタン式アコーディオン) のレントラー
+  const LB = 60 / 184, LBARS = 24, LLEN = LBARS * 3 * LB;
+  const LC = 'DDAAAADDDDGGAADDGGDDAADD', LM = [[69, 74, 78, 74, 81, 78], [74, 78, 81, 78, 74, 69], [73, 76, 79, 76, 81, 79], [76, 73, 69, 73, 76, 79], [81, 79, 76, 79, 73, 76], [69, 73, 76, 73, 79, 76], [78, 81, 86, 81, 78, 74], [74, 0, 78, 0, 74, 0],
+    [78, 79, 81, 78, 74, 78], [81, 86, 81, 78, 81, 78], [79, 83, 86, 83, 79, 74], [83, 79, 74, 79, 83, 86], [85, 81, 76, 81, 85, 88], [81, 79, 76, 73, 76, 79], [78, 74, 69, 74, 78, 81], [74, 0, 0, -1, -1, -1],
+    [83, 0, 0, 83, 86, 83], [79, 83, 79, 74, 79, 83], [81, 0, 0, 81, 86, 81], [78, 81, 78, 74, 78, 81], [79, 81, 79, 76, 73, 76], [79, 76, 73, 69, 73, 76], [74, 78, 81, 86, 81, 78], [74, 0, 86, 0, -1, -1]];
+  function orgeli(o, out) {
+    const im = new Float32Array([0, 1, .75, .62, .5, .42, .3, .27, .2, .17, .12, .1, .08, .06, .05, .04]), pw = o.createPeriodicWave(new Float32Array(im.length), im), body = o.createBiquadFilter(), hs = o.createBiquadFilter(), dry = o.createGain();
+    body.type = 'peaking'; body.frequency.value = 1500; body.Q.value = .8; body.gain.value = 6; hs.type = 'lowpass'; hs.frequency.value = 5200; dry.gain.value = .75; body.connect(hs).connect(dry).connect(o.destination); const w = o.createGain(); w.gain.value = .22; hs.connect(w).connect(out);
+    const reed = (t, m, d, v, det) => { const g = o.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 1.15, t + .014); g.gain.linearRampToValueAtTime(v * .8, t + d * .55); g.gain.setValueAtTime(v * .8, t + d * .82); g.gain.linearRampToValueAtTime(0, t + d * .98 + .02); g.connect(body); for (const c of det) { const s = o.createOscillator(); s.setPeriodicWave(pw); s.frequency.value = hz(m); s.detune.value = c; s.connect(g); s.start(t); s.stop(t + d + .05); } };
+    const third = { 69: 66, 73: 69, 74: 71, 76: 73, 78: 74, 79: 76, 81: 78, 83: 79, 85: 81, 86: 83, 88: 85 }, inC = { D: [62, 66, 69], A: [61, 64, 67, 69], G: [62, 67, 71] };
+    for (let b = 0; b < LBARS; b++) {
+      const t0 = b * 3 * LB, c = LC[b], root = { D: 38, A: 33, G: 31 }[c], alt = b % 2 ? { D: 45, A: 40, G: 38 }[c] : root;
+      reed(t0, alt, LB * .8, .085, [-3, 3]); reed(t0, alt + 12, LB * .7, .05, [0, 5]); for (const k of [1, 2]) for (const m of inC[c]) reed(t0 + k * LB + .008, m, LB * .42, .020, [-6, 7]);
+      const l = LM[b]; for (let k = 0; k < 6; k++) { if (l[k] <= 0) continue; let n = 1; while (k + n < 6 && l[k + n] === 0) n++; const sw = k % 2 ? .06 * LB : 0, d = n * LB / 2 * (n > 1 ? .9 : .86), a = k ? 1 : 1.2, m = l[k]; reed(t0 + k * LB / 2 + sw, m, d, .060 * a, [-11, 0, 12]); let h = third[m]; if (h && !inC[c].some(q => (q - h) % 12 === 0)) h = m - (inC[c].map(q => ((m - q) % 12 + 12) % 12).filter(q => q > 2).sort((x, y) => x - y)[0] || 12); if (h && (k % 2 === 0 || b >= 16)) reed(t0 + k * LB / 2 + sw, h, d, .032 * a, [-7, 8]); }
+    }
+  }
+  const fanfare = (o, out) => { [[62, 0, .5], [66, .5, .5], [69, 1, .5], [74, 1.5, 1.5], [78, 3, 1], [76, 4, 1], [74, 5, 4]].forEach(([m, t, d]) => { horn(o, out, t * BT, m, d * BT, .2); horn(o, out, t * BT, m - (m === 74 ? 5 : 4), d * BT, .1); }); [[0, G], [3, G], [4, A], [5, D]].forEach(([t, c]) => c.forEach((m, i) => voice(o, out, t * BT, m + (i ? 0 : 0), (t === 5 ? 4 : 1.2) * BT, i ? .035 : .1, { det: [-8, 7], cut: i ? 2600 : 500, at: .06, rel: .5 }))); [0, 1.5, 3, 4, 5, 5.5, 6].forEach(t => hit(o, out, t * BT, .5, 52, .7)); nz(o, out, 5 * BT, .3, 2.6, 3000); };
+  const lament = (o, out) => { [[69, 0, 1], [66, 1, 1], [64, 2, 1], [62, 3, 3]].forEach(([m, t, d]) => horn(o, out, t * BT, m, d * BT, .2)); [[0, Bm, 2], [2, Em, 1], [3, Bm, 3]].forEach(([t, c, d]) => c.forEach((m, i) => voice(o, out, t * BT, m, d * BT, i ? .03 : .09, { det: [-8, 7], cut: i ? 1300 : 400, at: .2, rel: .6 }))); };
+
+
+window.renderAll = async () => {
+  const r = { str: [layers.str, LEN], mel: [layers.mel, LEN], drm: [layers.drm, LEN], org: [orgeli, LLEN], goal: [fanfare, 9 * BT, false], over: [lament, 6 * BT, false] }, o = {};
+  for (const k in r) { const [f, len, loop = true] = r[k], b = await render(f, len, loop), n = b.length, p = loop ? 9600 : 0, a = new Int16Array((n + p * 2) * 2);
+    let pk = 0; const c = [b.getChannelData(0), b.getChannelData(1)]; for (const d of c) for (const v of d) pk = Math.max(pk, Math.abs(v)); const g = pk > .95 ? .95 / pk : 1;
+    for (let i = 0; i < n + p * 2; i++) for (const q of [0, 1]) a[i * 2 + q] = c[q][((i - p) % n + n) % n] * g * 32767;
+    let s = ''; const u = new Uint8Array(a.buffer); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); o[k] = [btoa(s), pk]; }
+  return o; };
+</script>
