@@ -106,15 +106,41 @@ ta: ['தமிழ்', ['மேட்டர்ஹார்ன் சிகர �
  'உயரம்','நேரம்','புள்ளிகள்','சிறந்தது','புதிய தனிப்பட்ட சாதனை!','பகிர்','மீண்டும்','முகப்பு',
  'பனிச்சரிவு! ஓடுங்கள்!','முன்னால் நீர்! வேகத்தைக் குறைக்காதீர்கள்!','பாதைக்குத் திரும்புங்கள்','நீர்மேல் சறுக்கல்','பறத்தல்','முன் குட்டிக்கரணம்','பின் குட்டிக்கரணம்','இடைநிறுத்தப்பட்டது','தொடர்','ஏற்றுகிறது','மேட்டர்ஹார்ன் சிகரத்திலிருந்து ஊர் வரை சறுக்கி வந்தேன்! புள்ளிகள் {s}, நேரம் {t}','மேட்டர்ஹார்னில் {a} மீ உயரம் வரை சறுக்கி இறங்கினேன்! புள்ளிகள் {s}','ஒலி']],
 };
+// アプリ版だけで使う文字
+const KEYS_APP = ['cont','watch','giveup','left','redo','privacy','adset'];
+const LANGS_APP = {
+ja: ['転ぶ前からやり直す?','広告を見てやり直す','あきらめる','残り {n} 回','やり直し {n} 回','プライバシーポリシー','広告の設定'],
+en: ['Go back to before the fall?','Watch an ad to retry','Give up','{n} left','Retries used: {n}','Privacy policy','Ad settings'],
+es: ['¿Volver a antes de la caída?','Ver un anuncio y seguir','Rendirse','Quedan {n}','Reintentos: {n}','Política de privacidad','Ajustes de anuncios'],
+pt: ['Voltar para antes da queda?','Ver um anúncio e continuar','Desistir','Restam {n}','Novas tentativas: {n}','Política de privacidade','Configurações de anúncios'],
+de: ['Zurück vor den Sturz?','Werbung ansehen und weiter','Aufgeben','Noch {n}','Neuversuche: {n}','Datenschutzerklärung','Werbeeinstellungen'],
+fr: ['Revenir avant la chute ?','Voir une pub et reprendre','Abandonner','Il en reste {n}','Reprises : {n}','Politique de confidentialité','Paramètres des annonces'],
+it: ['Tornare a prima della caduta?','Guarda un annuncio e riprova','Rinuncia','Ne restano {n}','Riprese: {n}','Informativa sulla privacy','Impostazioni annunci'],
+ko: ['넘어지기 전으로 돌아갈까요?','광고 보고 다시 도전','포기하기','{n}회 남음','다시 도전 {n}회','개인정보처리방침','광고 설정'],
+'zh-Hant': ['回到摔倒之前?','看廣告再試一次','放棄','剩餘 {n} 次','重來 {n} 次','隱私權政策','廣告設定'],
+id: ['Kembali ke sebelum jatuh?','Tonton iklan untuk mengulang','Menyerah','Sisa {n}','Pengulangan: {n}','Kebijakan privasi','Setelan iklan'],
+ru: ['Вернуться к моменту до падения?','Посмотреть рекламу и продолжить','Сдаться','Осталось: {n}','Повторов: {n}','Политика конфиденциальности','Настройки рекламы'],
+vi: ['Quay lại trước khi ngã?','Xem quảng cáo để thử lại','Bỏ cuộc','Còn {n} lần','Số lần thử lại: {n}','Chính sách quyền riêng tư','Cài đặt quảng cáo'],
+tr: ['Düşmeden önceye dön?','Reklam izle, tekrar dene','Vazgeç','Kalan: {n}','Tekrar sayısı: {n}','Gizlilik politikası','Reklam ayarları'],
+th: ['ย้อนกลับไปก่อนล้มไหม?','ดูโฆษณาเพื่อลองใหม่','ยอมแพ้','เหลือ {n} ครั้ง','ลองใหม่ {n} ครั้ง','นโยบายความเป็นส่วนตัว','การตั้งค่าโฆษณา'],
+ar: ['العودة إلى ما قبل السقوط؟','شاهد إعلانًا وحاول مجددًا','استسلام','المتبقي: {n}','مرات الإعادة: {n}','سياسة الخصوصية','إعدادات الإعلانات'],
+hi: ['गिरने से पहले पर लौटें?','विज्ञापन देखकर फिर कोशिश करें','हार मानें','{n} बाकी','दोबारा कोशिश: {n}','गोपनीयता नीति','विज्ञापन सेटिंग'],
+bn: ['পড়ার আগে ফিরে যাবেন?','বিজ্ঞাপন দেখে আবার চেষ্টা','হাল ছাড়ুন','বাকি {n} বার','আবার চেষ্টা: {n}','গোপনীয়তা নীতি','বিজ্ঞাপন সেটিংস'],
+ur: ['گرنے سے پہلے واپس جائیں؟','اشتہار دیکھ کر دوبارہ کوشش کریں','ہار مانیں','باقی: {n}','دوبارہ کوششیں: {n}','رازداری کی پالیسی','اشتہار کی ترتیبات'],
+sw: ['Rudi kabla ya kuanguka?','Tazama tangazo ujaribu tena','Kata tamaa','Zimebaki {n}','Marudio: {n}','Sera ya faragha','Mipangilio ya matangazo'],
+ta: ['விழுவதற்கு முன் திரும்பவா?','விளம்பரம் பார்த்து மீண்டும் முயல்க','கைவிடு','மீதம் {n}','மறுமுயற்சிகள்: {n}','தனியுரிமைக் கொள்கை','விளம்பர அமைப்புகள்'],
+};
 let LANG = 'en', TX = {};
 function setLang(l) {
   if (!LANGS[l]) l = 'en';
   LANG = l; TX = {};
   KEYS.forEach((k, i) => TX[k] = LANGS[l][1][i]);
+  KEYS_APP.forEach((k, i) => TX[k] = LANGS_APP[l][i]);
   document.documentElement.lang = l;
   document.documentElement.dir = l === 'ar' || l === 'ur' ? 'rtl' : 'ltr';
   document.title = TX.title.replace('\u200b', '');
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = TX[e.dataset.t]);
+  document.querySelectorAll('.privacy').forEach(e => e.href = l === 'ja' ? 'https://techgym.jp/privacy-policy/' : 'https://techgym.jp/privacy-policy-en/');
   try { localStorage.setItem('mh_lang', l); } catch (e) {}
 }
 function detectLang() {

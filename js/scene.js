@@ -16,7 +16,7 @@ const Scene = (() => {
     sea: { cov: .08, fog: 1, sun: 1, sn: 0, sea: 1 }, snow: { cov: 1, fog: 34, sun: .13, sn: 1, sea: 0 }, fog: { cov: .9, fog: 52, sun: .22, sn: 0, sea: 0 } };
   let last = [];
   function pick() {
-    const q = /[?&]scene=(\w+),(\w+),(\w+)/.exec(location.search); if (q && SEASON[q[1]] && TIME[q[2]] && WX[q[3]]) return make(q[1], q[2], q[3]);
+    const q = /[?&]scene=(\w+),(\w+),(\w+)/.exec(location.search); if (q && SEASON[q[1]] && TIME[q[2]] && WX[q[3]]) return make(q[1], q[2], q[3]);   // @web-only
     try { last = JSON.parse(localStorage.getItem('mh_scene') || '[]'); } catch (e) {}
     if (!last.length) { save('winter', 'morning', 'clear'); return make('winter', 'morning', 'clear'); }
     const r = (o, skip) => { const k = Object.keys(o).filter(k => k !== skip); return k[Math.random() * k.length | 0]; };

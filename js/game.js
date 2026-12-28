@@ -8,6 +8,43 @@ const Game = (() => {
   let state = 'load', P, time = 0, clock = 0, best = 0, endT = 0, paused = false;
   try { best = +localStorage.getItem('mh_best') || 0; } catch (e) {}
 
+  // アプリ (Capacitor) で動いているか
+  const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform()), plugin = n => NATIVE && CAP.Plugins ? CAP.Plugins[n] : null;
+
+  // ---- 転ぶ前からのやり直し (アプリのみ。リワード広告を見ると 1 ゲーム 5 回まで) ----
+  const REDO = 5, WAIT = 10; let redo = 0, snaps = [], snT = 0, offT = 0, watching = false, hold = 0;
+  function snap(dt) {
+    snT += dt; if (snT < .5 || !P.ground || P.dead || P.water || P.ramp) return; snT = 0;
+    snaps.push({ t: time, v: spd(), k: { s: P.s, alt: P.alt, bonus: P.bonus, score: P.score, combo: P.combo, gate: P.gate, cp: P.cp, skims: P.skims, maxV: P.maxV, avOn: P.avOn } }); if (snaps.length > 60) snaps.shift();
+  }
+  // そこから滑り出しても、すぐに岩・水・ジャンプ台に当たらない場所か
+  function clear(s) {
+    if (W.waters.some(w => s > w.s - w.a - 45 && s < w.s + w.a + 5) || W.ramps.some(r => s > r.s - r.l - 25 && s < r.s + 6)) return false;
+    for (let q = s - 2; q < s + 30; q += 2) { const p = W.pos(q, W.line(q)), a = Math.floor(p.x / W.OC), b = Math.floor(p.z / W.OC); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of W.objs(a + i, b + j)) if (Math.hypot(p.x - o.x, p.z - o.z) < o.r + 2) return false; }
+    return true;
+  }
+  function rewind() {
+    const s0 = P.s, t0 = time; let k = null; while (snaps.length && !k) { const c = snaps.pop(); if (c.t < t0 - 2.5 && c.k.s < s0 - 40 && clear(c.k.s)) k = c; }
+    const av = P.avOn; reset(); snT = 0; redo++;
+    if (k) {
+      const s = k.k.s, off = W.line(s), p = W.pos(s, off), f = W.pos(s + 6, W.line(s + 6)), g = (W.ground(f.x, f.z) - W.ground(p.x, p.z)), dx = f.x - p.x, dz = f.z - p.z, l = Math.hypot(dx, g, dz), v = clamp(k.v, 9, 17);
+      Object.assign(P, k.k); P.off = off; P.pos.set(p.x, W.ground(p.x, p.z), p.z); P.vel.set(dx / l * v, g / l * v, dz / l * v); P.yaw = Math.atan2(dx, -dz); P.face.set(dx, 0, dz).normalize(); normal(p.x, p.z, P.n); time = k.t;
+      if (P.avOn) { P.av = P.s - 150; P.avS = av ? 1 : 0; }
+    }
+    $('combo').textContent = P.combo > 1 ? '×' + P.combo : ''; $('off').hidden = true; input.x = input.y = 0; input.jump = false; keys.clear();
+    for (let n = 0; V.terrain(P.pos, 60) && n < 40; n++); V.objects(P.pos); acc = 0; hold = 2.4; state = 'play'; paused = false; $('hud').hidden = false; show(null);
+  }
+  const canRedo = () => NATIVE && P.dead && redo < REDO && Ads.rewardReady;
+  function offer() { state = 'offer'; offT = WAIT; watching = false; $('hud').hidden = true; $('oleft').textContent = tf('left', { n: REDO - redo }); $('owatch').disabled = false; $('owatch').textContent = TX.watch; show('offer'); }
+  function giveUp() { if (state === 'offer' && !watching) result(); }
+  async function watchAd() {
+    if (state !== 'offer' || watching) return; watching = true; $('owatch').disabled = true; $('owatch').textContent = TX.loading;
+    const r = await Ads.showRewarded(); watching = false; if (state !== 'offer') return; if (r === 'rewarded') rewind(); else result();
+  }
+  // 全画面広告を見せてから次へ進む。Web 版と、広告が読み込めていないときはすぐ進む
+  let busy = false;
+  function viaAd(fn) { if (!NATIVE) return fn(); if (busy) return; busy = true; Ads.showInterstitial().catch(() => {}).then(() => { busy = false; fn(); }); }
+
   function reset() {
     const p = W.pos(0, 0), yaw = Math.atan2(p.tx, -p.tz);
     P = { pos: v3(p.x, W.ground(p.x, p.z), p.z), vel: v3(p.tx * 2, 0, p.tz * 2), n: v3(0, 1, 0), face: v3(p.tx, 0, p.tz), yaw, spin: 0, flip: 0, vs: 0, vf: 0, ground: true, airT: 0, charge: 0, was: false, steer: 0, lean: 0, tuck: false, brake: false, squash: 0,
@@ -75,7 +112,7 @@ const Game = (() => {
       if (P.pos.y <= y) land(y, t3);
     }
     P.was = I.jump; if (!I.jump && P.ground) P.charge = 0;
-    course(dt); collide();
+    course(dt); collide(); if (NATIVE) snap(dt);
   }
   const routeYaw = s => { const p = W.at(s); return Math.atan2(p.tx, -p.tz); };
   function surf() { const y = W.ground(P.pos.x, P.pos.z); const w = W.aux.w; P.ramp = W.aux.ramp; if (P.ramp) P.rampR = W.aux.rampR; if (w && !P.ramp) { const L = W.level(w, W.aux.off); if (L > y) { P.water = w; return L; } } P.water = null; return y; }
@@ -181,15 +218,15 @@ const Game = (() => {
   function toast(a, b, cls = '') { const t = $('toast'); t.className = cls; t.textContent = ''; const e = document.createElement('b'); e.textContent = a; t.append(e); if (b) { const s = document.createElement('span'); s.textContent = b; t.append(s); } void t.offsetWidth; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), cls === 'warn' ? 2400 : 1700); }
 
   // ---- 画面 ----
-  const show = id => { for (const e of ['title', 'result', 'pause', 'howto']) $(e).hidden = e !== id; };
+  const show = id => { for (const e of ['title', 'result', 'pause', 'howto', 'offer']) $(e).hidden = e !== id; Ads.setBanner(['title', 'result', 'pause', 'howto'].includes(id)); };
   function toTitle() { state = 'title'; paused = false; $('hud').hidden = true; V.G.sk.visible = V.G.blob.visible = false; V.avalStep(0, 0, 0); V.trackReset(); show('title'); if (used) dress(); Snd.music('title'); ['wind', 'carve', 'rumble', 'water'].forEach(n => Snd.set(n, 0)); }
   let env, used = false; function dress(o) { env = o || Scene.pick(); used = false; V.setScene(env); }
-  function play() { Snd.start(); if (used) dress(); used = true; Snd.music('play', .5); reset(); let n = 0; while (V.terrain(P.pos, 60) && n++ < 40); V.objects(P.pos); state = 'play'; paused = false; V.G.sk.visible = true; $('hud').hidden = false; $('combo').textContent = ''; $('off').hidden = true; show(null); input.x = input.y = 0; input.jump = false; keys.clear(); toast(env.label); }
+  function play() { Snd.start(); if (used) dress(); used = true; Snd.music('play', .5); reset(); let n = 0; while (V.terrain(P.pos, 60) && n++ < 40); V.objects(P.pos); state = 'play'; paused = false; V.G.sk.visible = true; redo = 0; snaps = []; snT = 0; hold = 0; $('hud').hidden = false; $('combo').textContent = ''; $('off').hidden = true; show(null); input.x = input.y = 0; input.jump = false; keys.clear(); toast(env.label); }
   function result() {
     const win = state === 'goal'; state = 'end'; if (win) setTimeout(() => { if (state === 'end') Snd.music('town'); }, 2600); $('hud').hidden = true; const nb = P.score > best; if (nb) { best = P.score; try { localStorage.setItem('mh_best', best); } catch (e) {} }
     $('result').className = 'scr ' + (win ? 'win' : 'lose'); $('rt').textContent = win ? TX.goal : TX.over; $('rc').textContent = win ? '' : TX[P.cause];
     const alt = Math.max(1600, Math.round(P.alt)); $('ra').textContent = alt.toLocaleString('en') + ' m'; $('rm').textContent = fmt(time); $('rs').textContent = P.score.toLocaleString('en'); $('rb').textContent = best.toLocaleString('en'); $('rn').hidden = !nb;
-    const text = tf(win ? 's_goal' : 's_over', { s: P.score.toLocaleString('en'), t: fmt(time), a: alt.toLocaleString('en') }) + '\n#techgym'; $('share').dataset.text = text;
+    const text = tf(win ? 's_goal' : 's_over', { s: P.score.toLocaleString('en'), t: fmt(time), a: alt.toLocaleString('en') }) + (redo ? '\n' + tf('redo', { n: redo }) : '') + '\n#techgym'; $('rr').hidden = !redo; $('rr').textContent = tf('redo', { n: redo }); $('share').dataset.text = text;
     $('share').href = 'https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(SHARE_URL); show('result');
   }
   function setPause(p) { if (state !== 'play' || paused === p) return; paused = p; show(p ? 'pause' : null); Snd.pause(p); }
@@ -199,14 +236,21 @@ const Game = (() => {
   function readKeys() { input.x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); input.y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); input.jump = keys.has('j'); }
   addEventListener('keydown', e => {
     if (e.target.tagName === 'SELECT') return; const k = KM[e.code];
-    if (state === 'play') { if (k) { keys.add(k); readKeys(); e.preventDefault(); } if (e.code === 'KeyP' || e.code === 'Escape') setPause(!paused); }
-    else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') { if ((state === 'title' && $('howto').hidden) || state === 'end') { e.preventDefault(); play(); } }
+    if (state === 'play') { if (k) { keys.add(k); readKeys(); e.preventDefault(); } if (e.code === 'KeyP' || e.code === 'Escape') paused ? resume() : setPause(true); }
+    else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') { if ((state === 'title' && $('howto').hidden) || state === 'end') { e.preventDefault(); viaAd(play); } }
     if (e.code === 'KeyM' && !e.repeat && state !== 'load') sound();
-    if (e.code === 'Escape' && !$('howto').hidden) show('title');
+    if (e.code === 'Escape' && !$('howto').hidden) toTop();
   });
   addEventListener('keyup', e => { const k = KM[e.code]; if (k) { keys.delete(k); readKeys(); } });
   addEventListener('blur', () => { keys.clear(); readKeys(); setPause(true); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
+  // 裏に回ったら一時停止して音も止める
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { setPause(true); Snd.pause(true); } else if (!paused && !Ads.showing) Snd.pause(false); });
+  // Android の戻るボタン: 滑走中はポーズ、ポーズ中は再開、遊び方はタイトルへ、タイトルと結果ではアプリを閉じる
+  if (plugin('App')) plugin('App').addListener('backButton', () => {
+    if (Ads.showing || busy) return;
+    if (!$('howto').hidden) toTop(); else if (state === 'offer') giveUp(); else if (state === 'play') paused ? resume() : setPause(true); else if (state === 'title' || state === 'end' || state === 'load') plugin('App').exitApp();
+  });
+  const start = () => viaAd(play), resume = () => viaAd(() => setPause(false)), toTop = () => viaAd(() => show('title')), quit = () => viaAd(() => { Snd.pause(false); toTitle(); });
   function touch() {
     const pad = $('pad'), nub = $('nub'), J = $('jump'); let id = null, ox, oy; const R = 52;
     pad.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; try { pad.setPointerCapture(id); } catch (x) {} ox = e.clientX; oy = e.clientY; nub.style.cssText = `left:${ox}px;top:${oy}px;opacity:1`; nub.firstElementChild.style.transform = ''; });
@@ -218,11 +262,13 @@ const Game = (() => {
   function sound() { const on = Snd.toggle(); document.querySelectorAll('.snd').forEach(b => { b.classList.toggle('mute', !on); b.setAttribute('aria-pressed', on); }); }
 
   // ---- ループ ----
-  let last = 0, acc = 0; const H = 1 / 120;
+  let last = 0, acc = 0, holdN = 0; const H = 1 / 120;
   function frame(now) {
-    requestAnimationFrame(frame); const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (paused) return; clock += dt;
+    requestAnimationFrame(frame); const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (paused || Ads.showing) return; clock += dt;
+    if (state === 'offer' && !watching) { offT -= dt; $('obar').style.transform = `scaleX(${Math.max(0, offT / WAIT)})`; if (offT <= 0) giveUp(); }
+    if (hold > 0) { const a = Math.ceil(hold / .8); hold -= dt; if (hold <= 0) toast('GO!'); else if (a !== holdN) toast(holdN = a); if (hold <= 0) holdN = 0; V.pose(P, dt); camera(dt); V.objects(P.pos); hud(dt); V.render(clock, P.pos, ms); return; }
     if (state === 'title') { camera(dt); V.terrain(V.cam.position, 6); V.objects(V.cam.position); V.render(clock, V.cam.position, ms); return; }
-    if (state !== 'end') { acc += dt; while (acc >= H) { step(H); acc -= H; } if (state === 'dead' || state === 'goal') { endT += dt; if (endT > (state === 'goal' ? 3 : 1.9)) result(); } } else if (P.dead) step(dt);
+    if (state !== 'end') { acc += dt; while (acc >= H) { step(H); acc -= H; } if (state === 'dead' || state === 'goal') { endT += dt; if (endT > (state === 'goal' ? 3 : canRedo() ? 2.3 : 1.9)) canRedo() ? offer() : result(); } } else if (P.dead) step(dt);
     fx(dt); V.pose(P, dt); V.stepParts(dt); camera(dt);
     t1.copy(P.pos).addScaledVector(P.vel, .6); V.terrain(t1, V.Q ? 3.5 : 6); V.objects(P.pos); hud(dt); V.render(clock, P.pos, ms);
   }
@@ -241,10 +287,13 @@ const Game = (() => {
     $('bar').style.width = '100%'; await tick();
     let pd = 'M0 48', x; for (x = 0; x <= 200; x += 2) pd += `L${x} ${(4 + (4478 - W.P(x / 200 * W.LEN)) / 2860 * 40).toFixed(1)}`; $('prof').setAttribute('d', pd + 'L200 48Z'); $('cps').innerHTML = W.R.cps.slice(0, 2).map(c => { const X = c.s / W.LEN * 200; return `<path d="M${X} ${4 + (4478 - W.P(c.s)) / 2860 * 40}V48" />`; }).join('');
     addEventListener('pointerup', () => Snd.start(), { once: true }); addEventListener('keydown', () => Snd.start(), { once: true }); touch(); if (!Snd.on) { document.querySelectorAll('.snd').forEach(b => b.classList.add('mute')); }
-    $('start').onclick = $('retry').onclick = play; $('menu').onclick = $('quit').onclick = () => { Snd.pause(false); toTitle(); }; $('how').onclick = () => show('howto'); $('hclose').onclick = () => show('title'); $('resume').onclick = () => setPause(false); $('pbtn').onclick = () => setPause(true); document.querySelectorAll('.snd').forEach(b => b.onclick = sound);
-    $('share').onclick = e => { if (V.Q && navigator.share) { e.preventDefault(); navigator.share({ text: $('share').dataset.text, url: SHARE_URL }).catch(() => {}); } };
+    $('start').onclick = $('retry').onclick = start; $('menu').onclick = $('quit').onclick = quit; $('owatch').onclick = watchAd; $('ogive').onclick = giveUp; $('how').onclick = () => show('howto'); $('hclose').onclick = toTop; $('resume').onclick = resume; $('pbtn').onclick = () => setPause(true); document.querySelectorAll('.snd').forEach(b => b.onclick = sound);
+    $('share').onclick = e => { if (plugin('Share')) { e.preventDefault(); plugin('Share').share({ text: $('share').dataset.text + '\n' + SHARE_URL }).catch(() => {}); return; } if (V.Q && navigator.share) { e.preventDefault(); navigator.share({ text: $('share').dataset.text, url: SHARE_URL }).catch(() => {}); } };
+    if (NATIVE) { document.querySelector('.app').hidden = false; $('ver').textContent = window.APP_VERSION || ''; $('adset').onclick = () => Ads.showPrivacyOptions(); Ads.initDone.then(() => { $('adset').hidden = !Ads.privacyOptionsRequired; }); }
     $('load').hidden = true; toTitle(); last = performance.now(); requestAnimationFrame(frame); document.body.dataset.ready = 1;
   }
-  return { boot, input, step, play, reset, get P() { return P; }, get state() { return state; }, get time() { return time; }, set state(s) { state = s; }, camera, setPause, dress };
+  const api = { boot };
+  Object.defineProperties(api, Object.getOwnPropertyDescriptors({ boot, input, step, play, reset, get P() { return P; }, get state() { return state; }, get time() { return time; }, set state(s) { state = s; }, camera, setPause, dress, rewind, clear, get snaps() { return snaps; } }));   // @web-only 確認用
+  return api;
 })();
 Game.boot();

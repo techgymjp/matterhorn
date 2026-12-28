@@ -13,8 +13,6 @@
 <meta property="og:image" content="https://techgymjp.github.io/matterhorn/ogp.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23d8232a'/><path d='M4 27 15 5l4 6 9 16z' fill='%23fff'/></svg>">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,500;112,800&family=Dela+Gothic+One&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -56,16 +54,20 @@
     <ul class="sp-only"><li data-t="t_stick"></li><li data-t="t_jump"></li><li data-t="t_air"></li></ul>
     <ul><li data-t="r_goal"></li><li class="em" data-t="r_fall"></li><li data-t="r_air"></li><li data-t="r_water"></li><li data-t="r_gate"></li><li data-t="r_aval"></li></ul>
     <button id="hclose" class="pri" data-t="close"></button>
-    <p class="cr" dir="ltr">Terrain: © swisstopo (swissALTI3D), Copernicus EU-DEM via AWS Terrain Tiles. Ground imagery: contains modified Copernicus Sentinel data 2020. Buildings, roads and rivers: © OpenStreetMap contributors, Overture Maps Foundation (ODbL). Three.js (MIT).</p>
+    <p class="cr" dir="ltr">Terrain: © swisstopo (swissALTI3D), Copernicus EU-DEM via AWS Terrain Tiles. Ground imagery: contains modified Copernicus Sentinel data 2020. Buildings, roads and rivers: © OpenStreetMap contributors, Overture Maps Foundation (ODbL). Three.js (MIT). Fonts: Archivo, Dela Gothic One (OFL).</p>
+    <p class="app" hidden><a class="privacy" target="_blank" rel="noopener" data-t="privacy"></a><button id="adset" data-t="adset" hidden></button><span id="ver" dir="ltr"></span></p>
   </div>
 </section>
 
 <section id="pause" class="scr" hidden><div class="card s"><h2 data-t="paused"></h2><div class="row"><button id="resume" class="pri" data-t="resume"></button><button id="quit" data-t="menu"></button></div></div></section>
 
+<section id="offer" class="scr" hidden><div class="card s"><h2 data-t="cont"></h2><p id="oleft"></p><div class="tm"><i id="obar"></i></div><div class="row"><button id="owatch" class="pri" data-t="watch"></button><button id="ogive" data-t="giveup"></button></div></div></section>
+
 <section id="result" class="scr" hidden><div class="card s">
   <h2 id="rt"></h2><p id="rc"></p>
   <p class="sc"><span data-t="score"></span><b id="rs"></b></p><p id="rn" data-t="newbest" hidden></p>
   <dl><dt data-t="alt"></dt><dd id="ra"></dd><dt data-t="time"></dt><dd id="rm"></dd><dt data-t="best"></dt><dd id="rb"></dd></dl>
+  <p id="rr" hidden></p>
   <div class="row"><button id="retry" class="pri" data-t="retry"></button><a id="share" class="btn" target="_blank" rel="noopener" data-t="share"></a><button id="menu" data-t="menu"></button></div>
 </div></section>
 
@@ -81,6 +83,8 @@
 <script src="js/hut.js"></script>
 <script src="js/landmarks.js"></script>
 <script src="js/view.js"></script>
+<!-- app-config -->
+<script src="js/ads.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

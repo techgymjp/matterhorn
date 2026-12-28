@@ -1,0 +1,8 @@
+{
+  "appId": "jp.techgym.matterhorn",
+  "appName": "Matterhorn",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0f2547"
+  }
+}
