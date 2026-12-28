@@ -1,0 +1,35 @@
+# マッターホルン大滑降
+
+標高4,478mのマッターホルン山頂から、麓の街ツェルマットまでスキーで滑り降りる3Dブラウザゲーム。転んだら終わり。
+
+公開URL: https://techgymjp.github.io/matterhorn/
+
+- 地形は実際の標高データ。山頂付近は、データの解像度で丸まった稜線と標高を補正しています。
+- ツェルマットの建物・通り・川の配置は OpenStreetMap / Overture Maps の実データ。建物の外観は生成したものです。
+- シュヴァルツゼーやツムット川などは実在の位置。遊びのために加えた湖と川もあります。
+- 20言語対応。スマホでは自動で軽量設定になります(PC で確認するには `?lite` を付ける)。
+
+## 動かす
+
+ビルド不要の静的サイトです。
+
+```bash
+python3 -m http.server 8000
+```
+
+## 構成
+
+| ファイル | 内容 |
+| --- | --- |
+| `js/world.js` | 地形・コース・水面・ジャンプ台・障害物の計算 |
+| `js/view.js` | Three.js による描画 |
+| `js/game.js` | 物理・入力・進行・画面 |
+| `js/audio.js` | 効果音とBGMの生成 |
+| `js/i18n.js` | 20言語のテキスト |
+| `data/terrain.js` | `tools/build_terrain.py` の生成物 |
+
+## データとライセンス
+
+- 標高: Copernicus EU-DEM(AWS Terrain Tiles 経由)
+- 建物・道路・川: © OpenStreetMap contributors, Overture Maps Foundation(ODbL)
+- Three.js: MIT(`lib/three-LICENSE.txt`)
