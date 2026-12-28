@@ -252,21 +252,19 @@ const V = (() => {
     }
     // 山頂の十字架 / ヘルンリヒュッテ / 湖畔の礼拝堂 / ゴール
     const place = (g, s, off, turn = 0, y = 0) => { const p = W.pos(s, off), m = new THREE.Mesh(g, vc); m.position.set(p.x, W.h(p.x, p.z) + y, p.z); m.rotation.y = Math.atan2(p.tx, p.tz) + turn; m.castShadow = !Q; scene.add(m); return m; };
-    place(merge([[box(.16, 3.4, .16), 0x2b2f36, mt(0, 1.7, 0)], [box(1.5, .16, .16), 0x2b2f36, mt(0, 2.6, 0)]]), 1, 7);
-    const roof = (w, h, d, c, m) => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(0, h); s.lineTo(w / 2, 0); return [new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2), c, m]; };
+    const LM = Landmarks(Q), flare = m => { const l = new THREE.BufferGeometry(); l.setAttribute('position', new THREE.Float32BufferAttribute(m.lamps.flat(), 3)); m.glow = new THREE.Points(l, new THREE.PointsMaterial({ map: G.puff || (G.puff = puff()), color: 0xffbe6a, size: 3.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.group.add(m.glow); };
+    { const p = W.pos(1, 3.2), c = LM.cross(); c.position.set(p.x, W.h(p.x, p.z), p.z); c.rotation.y = Math.atan2(p.tx, p.tz) + Math.PI; scene.add(c); }
     { const h = W.HUT, m = G.hut = HutModel(Q), g = m.group; g.position.set(h.x, h.y, h.z); g.rotation.y = Math.atan2(-h.tz, h.tx); scene.add(g);
-      const l = new THREE.BufferGeometry(); l.setAttribute('position', new THREE.Float32BufferAttribute(m.lamps.flat(), 3)); m.glow = new THREE.Points(l, new THREE.PointsMaterial({ map: G.puff || (G.puff = puff()), color: 0xffbe6a, size: 3.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); g.add(m.glow); }
-    place(merge([[box(6, 7, 10), 0xe9e2d3, mt(0, 1, 0)], roof(7.4, 4, 11, 0xf3f7fb, mt(0, 4.5, 0)), [box(1.8, 5, 1.8), 0xe9e2d3, mt(0, 7.5, -3.6)], [new THREE.ConeGeometry(1.7, 3.4, 4), 0x5a4a40, mt(0, 11.6, -3.6, 0, .785)], [box(1.3, 2.6, .1), 0x5b3a24, mt(0, 3.3, -5.05)]]), 4330, 50, Math.PI / 2);
+      flare(m); }
+    { const c = W.CHAPEL, m = G.chap = LM.chapel(); m.group.position.set(c.x, c.y, c.z); m.group.rotation.y = c.a; scene.add(m.group); flare(m); }
     const f = W.pos(W.FIN, 0), arch = new THREE.Group(), hw = 6.4;
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128; const x = cv.getContext('2d'); x.fillStyle = '#d8232a'; x.fillRect(0, 0, 1024, 128); x.fillStyle = '#fff'; x.font = '900 92px Archivo, "Arial Black", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ZERMATT', 512, 70); for (const a of [100, 924]) { x.fillRect(a - 34, 53, 68, 22); x.fillRect(a - 11, 30, 22, 68); }
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
     const ban = new THREE.Mesh(box(hw * 2, 1.7, .5), new THREE.MeshLambertMaterial({ map: tx })); ban.position.y = 6.4;
     arch.add(ban, new THREE.Mesh(merge([[box(.8, 7.2, .8), 0xd8232a, mt(-hw, 3.2, 0)], [box(.8, 7.2, .8), 0xd8232a, mt(hw, 3.2, 0)]]), vc)); arch.position.set(f.x, W.h(f.x, f.z), f.z); arch.rotation.y = Math.atan2(-f.tx, -f.tz); scene.add(arch);
     // 観客
-    const cr = merge([[cyl(.2, .26, .95, 6), 0xffffff, mt(0, 1.0, 0)], [box(.32, .6, .24), 0x222a38, mt(0, .3, 0)], [new THREE.SphereGeometry(.17, 6, 5), 0xf0c8a4, mt(0, 1.62, 0)]]);
-    G.crowd = new THREE.InstancedMesh(cr, new THREE.MeshLambertMaterial({ vertexColors: true }), Q ? 50 : 120); G.crowd.frustumCulled = false; G.crowdP = [];
-    const cc = [0xe11d2e, 0x1656c9, 0xf6b21b, 0x26935a, 0xffffff, 0xf06a2a];
-    for (let i = 0; i < G.crowd.count; i++) { const e = i % 2 ? 1 : -1, s = W.FIN - 90 + W.hash(i, 1) * 110, p = W.pos(s, e * (6.5 + W.hash(i, 2) * 1)); G.crowdP.push([p.x, W.h(p.x, p.z), p.z, Math.atan2(-p.tz * -e, p.tx * -e), W.hash(i, 4) * 6]); G.crowd.setColorAt(i, col(cc[i % 6])); }
+    G.crowd = LM.crowd(Q ? 50 : 130, U.t); G.crowdP = [];
+    for (let i = 0; i < G.crowd.count; i++) { const e = i % 2 ? 1 : -1, s = W.FIN - 90 + W.hash(i, 1) * 110, p = W.pos(s, e * (6.4 + W.hash(i, 2) * 1.5)); G.crowdP.push([p.x, W.h(p.x, p.z), p.z, Math.atan2(p.tz * e, -p.tx * e) + (W.hash(i, 5) - .5) * .7, W.hash(i, 4) * 6, W.hash(i, 6) < .16 ? .68 : .93 + W.hash(i, 7) * .15, W.hash(i, 8) < .4 ? .16 : 0]); }
     scene.add(G.crowd);
   }
   function objects(p) {             // 近くの木と岩だけをインスタンスに詰める
@@ -434,7 +432,7 @@ const V = (() => {
     const f = col(T.f); if (g) f.lerp(col(T.n ? 0x1a2438 : 0xc3ccd8), .72); G.fogc = f; U.fogc.value.copy(f); scene.fog.color.copy(f); fogBase = 3.6e-5 * (Q ? 1.25 : 1) * X.fog; U.fogd.value = g ? 1 : 0; U.sl.value = S.sl; U.gc.value.set(S.g); U.nite.value = T.n; U.ts.value = X.sn ? .95 : S.tree; U.f1u.value.set(S.fol[0]); U.f2u.value.set(S.fol[1]);
     U.zen.value.set(T.z); U.hor.value.set(T.h); U.sc.value.set(T.s); U.cc.value.set(T.c); if (X.cov > .55 && !T.n) U.cc.value.multiplyScalar(.9); U.cov.value = X.cov;
     sun.color.set(T.s); G.sunI = T.i * X.sun; G.hemi.color.set(T.a); G.hemi.groundColor.set(T.b); if (g) { G.hemi.color.lerp(col(0xdfe6ef), .6); } G.hemi.intensity = T.ai * (g ? 1.5 : 1); R.toneMappingExposure = T.e;
-    G.tint.value.set(T.n ? 0x5a6c94 : g ? 0xe4eaf2 : 0xffffff).lerp(col(T.s), T.n ? 0 : .18); G.nk.value = T.n ? .22 : 1; G.rockSnow.value = S.roof || X.sn ? 1 : c.s === 'summer' ? .35 : .7; G.sea.visible = !!X.sea; G.snow.visible = !!X.sn; G.lamp.visible = !!T.n; G.lamp.intensity = 260; const lit = T.n ? 1.5 : c.t === 'dawn' || c.t === 'sunset' || g ? .7 : 0; G.wallM.forEach(m => m.emissiveIntensity = lit); G.hut.lit.forEach(m => m.emissiveIntensity = lit); G.hut.snow.forEach(m => m.visible = !!(S.roof || X.sn || S.sl > 2000 && c.s === 'spring')); G.hut.glow.visible = lit > 0; G.hut.glow.material.opacity = lit * .55; G.roofM.color.set(S.roof || X.sn ? 0xeef4fb : 0x6f6a66); G.glow.visible = lit > 0; G.glow.material.opacity = lit * .55; shade = shadeAt(cam.position);
+    if (T.n) G.tint.value.setRGB(.66, .77, .97, THREE.LinearSRGBColorSpace); else G.tint.value.set(g ? 0xe4eaf2 : 0xffffff).lerp(col(T.s), .18); G.nk.value = T.n ? .22 : 1; G.rockSnow.value = S.roof || X.sn ? 1 : c.s === 'summer' ? .35 : .7; G.sea.visible = !!X.sea; G.snow.visible = !!X.sn; G.lamp.visible = !!T.n; G.lamp.intensity = 260; const lit = T.n ? 1.5 : c.t === 'dawn' || c.t === 'sunset' || g ? .7 : 0; G.wallM.forEach(m => m.emissiveIntensity = lit); for (const b of [G.hut, G.chap]) { b.lit.forEach(m => m.emissiveIntensity = lit); b.snow.forEach(m => m.visible = !!(S.roof || X.sn || c.s === 'spring')); b.glow.visible = lit > 0; b.glow.material.opacity = lit * .55; } G.roofM.color.set(S.roof || X.sn ? 0xeef4fb : 0x6f6a66); G.glow.visible = lit > 0; G.glow.material.opacity = lit * .55; shade = shadeAt(cam.position);
   }
   function atmosphere(t, focus, dt) {
     const c = cam.position; let fb = fogBase; U.t.value = t % 3000; G.hut.time.value = t % 100; U.fogc.value.copy(G.fogc); scene.fog.color.copy(G.fogc); let k = 1;
@@ -449,7 +447,7 @@ const V = (() => {
     G.sky.position.copy(cam.position); G.wt.value = t % 628;
     sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(SUN, 220);
     const far = Math.hypot(focus.x - G.townO.x, focus.z - G.townO.z); G.town.visible = far < C.town;
-    if (far < 400) { G.crowdP.forEach((c, i) => { D.position.set(c[0], c[1] + Math.abs(Math.sin(t * 5 + c[4])) * .28, c[2]); D.rotation.set(0, c[3], 0); D.scale.setScalar(1); D.updateMatrix(); G.crowd.setMatrixAt(i, D.matrix); }); G.crowd.instanceMatrix.needsUpdate = true; } G.crowd.visible = far < 400;
+    if (far < 400) { G.crowdP.forEach((c, i) => { D.position.set(c[0], c[1] + Math.abs(Math.sin(t * 5 + c[4])) * c[6], c[2]); D.rotation.set(0, c[3], 0); D.scale.setScalar(c[5]); D.updateMatrix(); G.crowd.setMatrixAt(i, D.matrix); }); G.crowd.instanceMatrix.needsUpdate = true; } G.crowd.visible = far < 400;
     const k = R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)); G.ps.u.k.value = k; G.av.u.k.value = k;
     R.render(scene, cam);
     if (dtms) {                     // 重い端末では解像度を自動で下げる

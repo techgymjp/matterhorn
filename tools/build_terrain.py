@@ -138,6 +138,9 @@ near = np.clip((np.arange(len(P)) - (len(P) - 82)) / 14, 0, 1)[:, None]   # 街�
 P = sm(9) * (1 - near) + sm(1.6) * near
 P[0] = 0
 P = resample(P, DS)
+# 頂上直下 400m は直滑降できるよう一直線にする
+n_ = 400 // DS; t_ = np.arange(n_ + 1)[:, None] / n_; P[:n_ + 1] = P[0] * (1 - t_) + P[n_] * t_
+q_ = np.c_[gaussian_filter1d(P[:, 0], 5, mode='nearest'), gaussian_filter1d(P[:, 1], 5, mode='nearest')]; k_ = np.exp(-((np.arange(len(P)) - n_) / 9.) ** 2)[:, None]; P = resample(P * (1 - k_) + q_ * k_, DS)
 y = map_coordinates(inner, [(P[:, 1] - iz) / STEP, (P[:, 0] - ix) / STEP], order=1)
 raw = y.copy()
 y = gaussian_filter1d(y, 6, mode='nearest')

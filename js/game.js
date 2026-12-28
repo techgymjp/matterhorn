@@ -9,9 +9,9 @@ const Game = (() => {
   try { best = +localStorage.getItem('mh_best') || 0; } catch (e) {}
 
   function reset() {
-    const p = W.pos(4, 0), yaw = Math.atan2(p.tx, -p.tz);
+    const p = W.pos(0, 0), yaw = Math.atan2(p.tx, -p.tz);
     P = { pos: v3(p.x, W.ground(p.x, p.z), p.z), vel: v3(p.tx * 2, 0, p.tz * 2), n: v3(0, 1, 0), face: v3(p.tx, 0, p.tz), yaw, spin: 0, flip: 0, vs: 0, vf: 0, ground: true, airT: 0, charge: 0, was: false, steer: 0, lean: 0, tuck: false, brake: false, squash: 0,
-      s: 4, off: 0, alt: 4478, score: 0, bonus: 0, combo: 0, gate: 0, cp: 0, dead: false, cause: '', tumble: 0, skim: 0, lostT: 0, water: null, warned: null, done: false, av: -160, avOn: false, avS: 0, maxV: 0, skims: 0 };
+      s: 0, off: 0, alt: 4478, score: 0, bonus: 0, combo: 0, gate: 0, cp: 0, dead: false, cause: '', tumble: 0, skim: 0, lostT: 0, water: null, warned: null, done: false, av: -160, avOn: false, avS: 0, maxV: 0, skims: 0 };
     time = 0; V.trackReset(); camP = null;
   }
   const spd = () => P.vel.length();
@@ -46,9 +46,11 @@ const Game = (() => {
       v.copy(d).multiplyScalar(al).add(t1);
       P.lean += (clamp(P.steer * (.35 + sp / 32), -1.1, 1.1) - P.lean) * (1 - Math.exp(-dt * 9));
       P.pos.addScaledVector(v, dt);
-      let y = surf(true), lh = .16;
+      const r0 = P.ramp ? P.rampR : null, py = P.pos.y; let y = surf(true), lh = .16;
       const fy = v.y;
-      if (!P.water) { const y2 = W.ground(P.pos.x + v.x * lh, P.pos.z + v.z * lh), bal = P.pos.y + fy * lh - 4.9 * lh * lh; if (bal - y2 > .3 && P.pos.y - y > -.05) launch(0); }
+      // ジャンプ台: 先端を越えた瞬間に、勢いに応じて踏み切る (しゃがみでも通常でも同じ)
+      if (r0 && !P.ramp && W.aux.s > r0.s - .6) { const hs = Math.hypot(v.x, v.z); y = P.pos.y = Math.max(py, y); v.y = hs * (W.P(r0.s + 6) - W.P(r0.s - 6)) / 12 + clamp(hs * r0.h * 1.7 / r0.l, 4.5, 8.5); launch(0); Snd.play('jump', .7); V.burst(P.pos, 14, 2.5, 2, .4, .5, V.RGB.snow, v); }
+      else if (!P.water && !P.ramp) { const y2 = W.ground(P.pos.x + v.x * lh, P.pos.z + v.z * lh), bal = P.pos.y + fy * lh - 4.9 * lh * lh; if (bal - y2 > .3 && P.pos.y - y > -.05) launch(0); }
       if (P.ground && P.was && !I.jump) launch(5 + P.charge * 4.2);
       if (P.ground) { P.pos.y = y; normal(P.pos.x, P.pos.z, t3); if (P.water) t3.set(0, 1, 0); P.n.lerp(t3, 1 - Math.exp(-dt * 26)).normalize(); }
       if (P.water && !P.done) { const h = Math.hypot(v.x, v.z); P.skim += h * dt; if (h < 7.5) { P.pos.y -= .8; die('c_water'); } }
@@ -76,7 +78,7 @@ const Game = (() => {
     course(dt); collide();
   }
   const routeYaw = s => { const p = W.at(s); return Math.atan2(p.tx, -p.tz); };
-  function surf() { const y = W.ground(P.pos.x, P.pos.z); const w = W.aux.w; P.ramp = W.aux.ramp; if (w && !P.ramp) { const L = W.level(w, W.aux.off); if (L > y) { P.water = w; return L; } } P.water = null; return y; }
+  function surf() { const y = W.ground(P.pos.x, P.pos.z); const w = W.aux.w; P.ramp = W.aux.ramp; if (P.ramp) P.rampR = W.aux.rampR; if (w && !P.ramp) { const L = W.level(w, W.aux.off); if (L > y) { P.water = w; return L; } } P.water = null; return y; }
   function launch(up) {
     P.ground = false; P.airT = 0; P.spin = P.flip = P.vs = P.vf = 0; P.pos.y += .02; P.jumped = up > 0;
     if (up) { P.vel.y += up * .85; P.vel.addScaledVector(P.n, up * .25); Snd.play('jump', .8); V.burst(P.pos, 16, 2.5, 2, .4, .5, P.water ? V.RGB.water : V.RGB.snow, P.vel); }
@@ -121,6 +123,7 @@ const Game = (() => {
     if (P.done) return; const x = P.pos.x, z = P.pos.z, a = Math.floor(x / W.OC), b = Math.floor(z / W.OC);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of W.objs(a + i, b + j)) { const r = o.r + .28; if ((x - o.x) ** 2 + (z - o.z) ** 2 < r * r && P.pos.y < o.y + o.h) return die(o.t ? 'c_tree' : 'c_rock'); }
     const h = townHit(x, z, .3); if (h && P.pos.y < (h.top || W.h(h.x, h.z) + h.h)) die('c_building');
+    { const c = W.CHAPEL, q = x - c.x, w = z - c.z, u = q * Math.cos(c.a) - w * Math.sin(c.a), v = q * Math.sin(c.a) + w * Math.cos(c.a); if (Math.abs(u) < 6.6 && Math.abs(v) < 3.5 && P.pos.y < c.y + 5) die('c_building'); }
     const [u, v] = W.hutAt(x, z), dy = P.pos.y - W.HUT.y; if (dy < .4 && Math.abs(u) < 20.8 && v > -14.9 && v < 8.8 || dy < 11 && Math.abs(u) < 19.2 && v > -7.7 && v < 7.7 || dy < -1.3 && Math.hypot(u - 29.6, v + 2) < 7.7) die('c_building');
   }
   function tumble(dt) {

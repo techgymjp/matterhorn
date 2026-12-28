@@ -124,10 +124,11 @@ const W = (() => {
   for (const [s, l, d] of cliffs) for (let i = Math.ceil((s - l) / 2); i * 2 <= s + 6; i++) {
     const u = i * 2 - (s - l); prof[i] += u <= l ? d * u / l : d * (1 - (u - l) / 6);
   }
-  const width = s => lerp(18, 6.6, ss(TOWN - 60, TOWN + 60, s));
-  const blend = s => lerp(46, 9, ss(TOWN - 60, TOWN + 60, s));
-  const line = s => (8 * Math.sin(s / 72) + 2 * Math.sin(s / 31)) * (1 - ss(TOWN - 200, TOWN, s)) * ss(40, 200, s);
+  const width = s => lerp(18, 6.6, ss(TOWN - 60, TOWN + 60, s)) * lerp(.45, 1, ss(0, 90, s));      // 頂上は細い稜線
+  const blend = s => lerp(46, 9, ss(TOWN - 60, TOWN + 60, s)) * lerp(.4, 1, ss(0, 90, s));
+  const line = s => (8 * Math.sin(s / 72) + 2 * Math.sin(s / 31)) * (1 - ss(TOWN - 200, TOWN, s)) * ss(420, 620, s);      // 出だしは直滑降
 
+  const T0 = (() => { const a = R.x[1] - R.x[0], b = R.z[1] - R.z[0], l = Math.hypot(a, b); return [a / l, b / l]; })();
   function core(x, z, step) {      // 水面を掘る前の地面。aux.k = コース度
     let y = base(x, z), k = 0; const on = near(x, z);
     if (on) k = 1 - ss(width(q.s), width(q.s) + blend(q.s), q.d);
@@ -142,7 +143,7 @@ const W = (() => {
     }
     if (k > 0) {
       const w = width(q.s), c = q.d / w;
-      y = lerp(y, P(q.s) + Math.min(c * c, 4) * 1.5 + noise(x / 17, z / 17) * .16 * ss(20, 80, q.s) + noise(x / 47, z / 47) * .5 * ss(20, 80, q.s), k);
+      y = lerp(y, P(q.s) + Math.min(c * c, 4) * lerp(-2.6, 1.5, ss(0, 25, q.s)) - (q.s < .01 ? Math.min(60, Math.max(0, -((x - R.x[0]) * T0[0] + (z - R.z[0]) * T0[1]))) * .8 : 0) + noise(x / 17, z / 17) * .16 * ss(360, 460, q.s) + noise(x / 47, z / 47) * .5 * ss(360, 460, q.s), k);
     }
     aux.k = k; aux.on = on; aux.s = q.s; aux.off = q.off;
     return y;
@@ -155,6 +156,7 @@ const W = (() => {
   }
   // ヘルンリヒュッテ: 実在の位置 (s≈1583) はコースの真上なので、脇へ寄せて平らな敷地を造る
   const HUT = (() => { const s = 1590, off = 35, p = pos(s, off); return { s, off, x: p.x, z: p.z, tx: p.tx, tz: p.tz, y: P(s) + 1.2 }; })();
+  const CHAPEL = (() => { const p = pos(4325, 50); return { x: p.x, z: p.z, y: 0, a: Math.atan2(-p.tx, -p.tz) - .55 }; })();      // 入口が湖とコースを向く
   const hutAt = (x, z) => { const dx = x - HUT.x, dz = z - HUT.z; return [dx * HUT.tx + dz * HUT.tz, -dx * HUT.tz + dz * HUT.tx]; };
   function h(x, z, step = 0) {
     let y = core(x, z, step); aux.w = null;
@@ -184,7 +186,7 @@ const W = (() => {
   const rampY = (r, s, off) => { const u = (s - r.s + r.l) / r.l; return u < 0 || u > 1 || Math.abs(off - r.off) > r.w ? 0 : r.h * Math.pow(u, 1.7); };
   function ground(x, z) {
     let y = h(x, z, 0); aux.ramp = 0;
-    if (aux.on && Math.abs(aux.off) < 20) for (const r of ramps) if (Math.abs(aux.s - r.s) < 20) { const e = rampY(r, aux.s, aux.off); if (e) { y += e; aux.ramp = 1; } }
+    if (aux.on && Math.abs(aux.off) < 20) for (const r of ramps) if (Math.abs(aux.s - r.s) < 20) { const e = rampY(r, aux.s, aux.off); if (e) { y += e; aux.ramp = 1; aux.rampR = r; } }
     return y;
   }
 
@@ -192,7 +194,8 @@ const W = (() => {
   const OC = 24, cells = new Map(), special = new Map(), key = (a, b) => a * 10007 + b;
   function put(o) { const k = key(Math.floor(o.x / OC), Math.floor(o.z / OC)); if (!special.has(k)) special.set(k, []); special.get(k).push(o); }
   function initObstacles() {
-    for (let s = 230, i = 0; s < TOWN - 80; s += 46 + hash(i, 3) * 34, i++) {
+  { const c = CHAPEL; let m = -1e9; for (const [u, v] of [[-6, 0], [0, 0], [5, 0], [0, 3], [0, -3]]) m = Math.max(m, h(c.x + u * Math.cos(c.a) + v * Math.sin(c.a), c.z - u * Math.sin(c.a) + v * Math.cos(c.a))); c.y = m + .15; }
+    for (let s = 470, i = 0; s < TOWN - 80; s += 46 + hash(i, 3) * 34, i++) {
       if (ramps.some(r => s > r.s - 40 && s < r.s + 50) || waters.some(w => Math.abs(s - w.s) < w.a + 12) || cliffs.some(c => Math.abs(s - c[0]) < 30)) continue;
       const side = hash(i, 9) < .5 ? -1 : 1, off = line(s) + side * (7 + hash(i, 5) * 8), p = pos(s, off);
       const y = h(p.x, p.z), tree = y < 2230 && hash(i, 7) < .65, sz = tree ? .7 + hash(i, 8) * .5 : 1 + hash(i, 8) * 1.3;
@@ -223,7 +226,7 @@ const W = (() => {
     if (cells.size > 9000) cells.clear();
     cells.set(k, l); return l;
   }
-  return { T, R, LEN, FIN, TOWN, OC, clamp, lerp, ss, hash, noise, base, steep, h, ground, near, track, at, pos, P, q, aux, waters, level, cliffs, HUT, hutAt, ramps, rampY, width, line, forest, objs, initObstacles,
+  return { T, R, LEN, FIN, TOWN, OC, clamp, lerp, ss, hash, noise, base, steep, h, ground, near, track, at, pos, P, q, aux, waters, level, cliffs, CHAPEL, HUT, hutAt, ramps, rampY, width, line, forest, objs, initObstacles,
     photo, load: async () => { await decode(T.inner); await decode(T.fine); await decode(T.outer);
       for (const [k, f] of [['near', 'data/ground.jpg'], ['far', 'data/ground_far.jpg']]) { const im = new Image(); im.src = f; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); photo[k] = c; if (k === 'near') { const d = x.getImageData(0, 0, c.width, c.height).data; photo.w = c.width; photo.h = c.height; photo.l = new Uint8Array(c.width * c.height); for (let i = 0; i < photo.l.length; i++) photo.l[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; } } } };
 })();
