@@ -12,7 +12,7 @@ const Ads = (() => {
         // AdMob で広告ユニットを作ったら入れる（空の種類は本番ビルドで出さない）
         interstitial: '',
         rewarded: '',
-        banner: '',
+        banner: 'ca-app-pub-6411535997477460/8064707016',
       },
     },
   };

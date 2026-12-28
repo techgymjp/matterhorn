@@ -4,6 +4,5 @@
     <string name="title_activity_main">Matterhorn</string>
     <string name="package_name">jp.techgym.matterhorn</string>
     <string name="custom_url_scheme">jp.techgym.matterhorn</string>
-    <!-- Google 公式のテスト用アプリ ID。AdMob でアプリを登録したら本番のアプリ ID に差し替える -->
-    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_app_id">ca-app-pub-6411535997477460~4899487626</string>
 </resources>
