@@ -90,7 +90,7 @@ const V = (() => {
           n3=mix(n3,texture2D(nt,(mat2(.6,.8,-.8,.6)*vW0)/310.),dk);
           vec2 q1=(vW0-b1.xy)*b1.zw, q2=(vW0-b2.xy)*b2.zw; vec2 e1=min(q1,1.-q1), e2=min(q2,1.-q2); float in1=smoothstep(0.,.03,min(e1.x,e1.y)), in2=smoothstep(0.,.03,min(e2.x,e2.y));
           vec3 ph=mix(vec3(.72),texture2D(far,q2).rgb,in2); ph=mix(ph,texture2D(img,q1+(n1.rg-.5)*.0016).rgb,in1);
-          float L=dot(ph,vec3(.3,.5,.2)), warm=(ph.r-ph.b)/max(L,.02), k=vA.x;
+          float L=dot(ph,vec3(.3,.5,.2)), warm=(ph.r-ph.b)/max(L,.02), k=vA.x*mix(1.,.25+.75*smoothstep(.40,.62,n1.g*.6+n3.r*.4),smoothstep(700.,1500.,length(vViewPosition)));
           float pr=clamp(smoothstep(.10,.42,warm)+smoothstep(.26,.10,L)*smoothstep(-.35,-.05,warm),0.,1.);             // 写真で雪のない所
           float shd=smoothstep(-.02,-.22,warm)*smoothstep(.75,.35,L);                                                      // 写真に写った日陰
           float st=wn.y+(n2.r-.5)*.30+(n1.g-.5)*.26+(c1.r-.5)*.2-smoothstep(3350.,3900.,vL.z)*.09*(1.-k);
@@ -133,7 +133,9 @@ const V = (() => {
     }
     const drop = st * 1.2 + 1.5;
     for (let e = 0; e < G.edges.length; e++) { const s = G.edges[e], v = nv + e; for (let c = 0; c < 3; c++) { p[v * 3 + c] = p[s * 3 + c]; n[v * 3 + c] = n[s * 3 + c]; } p[v * 3 + 1] -= drop; a[v * 2] = a[s * 2]; a[v * 2 + 1] = a[s * 2 + 1]; }
-    const g = new THREE.BufferGeometry(); g.setIndex(tidx);
+    // 四角形の対角線は高低差の小さい方で切る (崖の縁がギザギザにならない)
+    const ix = tidx.array.slice(); for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o += 6) { const k = (j + 1) * M + i + 1, a = j * (N + 1) + i, b = a + 1, c = a + N + 1, e = c + 1, f = Math.abs(H[k] - H[k + M + 1]) < Math.abs(H[k + 1] - H[k + M]); ix[o] = a; ix[o + 1] = c; ix[o + 2] = f ? e : b; ix[o + 3] = f ? a : b; ix[o + 4] = f ? e : c; ix[o + 5] = f ? b : e; }
+    const g = new THREE.BufferGeometry(); g.setIndex(new THREE.BufferAttribute(ix, 1));
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('aux', new THREE.BufferAttribute(a, 2));
     g.boundingSphere = new THREE.Sphere(v3(0, (lo + hi) / 2, 0), Math.hypot(t.size * .71, (hi - lo) / 2 + drop));
     const m = new THREE.Mesh(g, tmat); m.position.set(t.x + t.size / 2, y0, t.z + t.size / 2); m.updateMatrix(); m.matrixAutoUpdate = false; m.receiveShadow = !Q; m.visible = false;
@@ -255,9 +257,9 @@ const V = (() => {
       vertexShader: 'varying vec3 p; varying float d; void main(){ p=(modelMatrix*vec4(position,1.)).xyz; vec4 v=viewMatrix*vec4(p,1.); d=-v.z; gl_Position=projectionMatrix*v; }',
       fragmentShader: `precision highp float; varying vec3 p; varying float d; uniform float t,nite; uniform vec3 s,hor,zen,sc,fogc; uniform sampler2D nt; uniform vec2 fgd; void main(){ vec2 q=mod(p.xz,628.3185);
         vec4 w1=texture2D(nt,q*.05+t*.012), w2=texture2D(nt,q*.17-t*.02), w3=texture2D(nt,q*.55+vec2(t*.05,-t*.03)); float nr=1.-smoothstep(30.,220.,d);
-        vec3 n=normalize(vec3((w1.r-.5)*.13+(w2.r-.5)*.14+(w3.r-.5)*.25*nr,1.,(w1.g-.5)*.13+(w2.g-.5)*.14+(w3.g-.5)*.25*nr)), v=normalize(cameraPosition-p); float f=.04+.96*pow(1.-max(dot(n,v),0.),5.);
+        vec3 n=normalize(vec3((w1.r-.5)*.13*(.3+.7*nr)+(w2.r-.5)*.14*nr+(w3.r-.5)*.25*nr,1.,(w1.g-.5)*.13*(.3+.7*nr)+(w2.g-.5)*.14*nr+(w3.g-.5)*.25*nr)), v=normalize(cameraPosition-p); float f=.04+.96*pow(1.-max(dot(n,v),0.),5.);
         vec3 r=reflect(-v,n); r.y=abs(r.y); vec3 sk=mix(hor,zen,smoothstep(0.,.6,r.y)); sk=mix(sk,vec3(.72,.78,.86)*(1.-nite*.85),smoothstep(.34,.18,r.y+(w1.r-.5)*.1)*.55);
-        vec3 c=mix(mix(vec3(.012,.10,.13),vec3(.03,.24,.26),w1.g)*(1.-nite*.85),sk,f); c+=sc*pow(max(dot(r,s),0.),320.)*5.; 
+        vec3 c=mix(mix(vec3(.012,.10,.13),vec3(.03,.24,.26),mix(.5,w1.g,.25+.75*nr))*(1.-nite*.85),sk,f); c+=sc*pow(max(dot(r,s),0.),320.)*5.; 
         float fd=d*fgd.x; c=mix(c,fogc,1.-exp(-fd*fd)); gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

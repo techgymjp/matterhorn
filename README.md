@@ -4,7 +4,7 @@
 
 公開URL: https://techgymjp.github.io/matterhorn/
 
-- 地形は実際の標高データ。山頂付近は、データの解像度で丸まった稜線と標高を補正しています。
+- 地形はスイス連邦地形局の実測標高データ。滑走コースの上だけ、滑れるように均しています。
 - ツェルマットの建物・通り・川の配置は OpenStreetMap / Overture Maps の実データ。建物の外観は生成したものです。
 - シュヴァルツゼーやツムット川などは実在の位置。遊びのために加えた湖と川もあります。
 - 滑るたびに季節(冬・春・夏・秋)、時刻(朝焼け・朝・昼・夕焼け・月夜)、天候(晴れ・曇り・雪・霧・雲海)が変わります。`?scene=winter,night,clear` のように固定もできます。
@@ -36,7 +36,7 @@ python3 -m http.server 8000
 
 ## データとライセンス
 
-- 標高: Copernicus EU-DEM(AWS Terrain Tiles 経由)
+- 標高: © swisstopo(swissALTI3D)。遠景は Copernicus EU-DEM(AWS Terrain Tiles 経由)
 - 地表の写真: contains modified Copernicus Sentinel data 2020
 - 建物・道路・川: © OpenStreetMap contributors, Overture Maps Foundation(ODbL)
 - Three.js: MIT(`lib/three-LICENSE.txt`)

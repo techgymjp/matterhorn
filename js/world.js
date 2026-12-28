@@ -11,13 +11,13 @@ const W = (() => {
     const c = document.createElement('canvas'); c.width = g.w; c.height = g.h;
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
     const p = x.getImageData(0, 0, g.w, g.h).data, a = new Float32Array(g.w * g.h);
-    let first = 0;
+    let first = 0; const u = g.u || 8;
     for (let r = 0, i = 0; r < g.h; r++) {
       let v = 0;
       for (let q = 0; q < g.w; q++, i++) {
         const d = p[i * 4] * 256 + p[i * 4 + 1] - 32768;
         if (q === 0) { first += r === 0 ? wrap(d) : d; v = first; } else v += d;
-        a[i] = v / 8;
+        a[i] = v / u;
       }
     }
     g.a = a; delete g.png;
@@ -41,7 +41,12 @@ const W = (() => {
     for (let r = 0; r < 4; r++) { const k = (j + r - 1) * g.w + i - 1; s += q[r] * (g.a[k] * w0 + g.a[k + 1] * w1 + g.a[k + 2] * w2 + g.a[k + 3] * w3); }
     return s;
   }
-  function base(x, z) {
+  const F = T.fine, edge = (g, x, z) => Math.min(x - g.x, z - g.z, g.x + g.w * g.step - x, g.z + g.h * g.step - z);
+  function base(x, z) {            // 山頂まわりは細かい格子、その外は 13m 格子、さらに外は広域
+    const m = edge(F, x, z); if (m < 20) return wide(x, z);
+    const h = bsp(F, x, z); return m > 160 ? h : lerp(wide(x, z), h, ss(20, 160, m));
+  }
+  function wide(x, z) {
     const g = T.inner, m = Math.min(x - g.x, z - g.z, g.x + g.w * g.step - x, g.z + g.h * g.step - z);
     if (m < 40) return bil(T.outer, T.outer.a, x, z);
     const h = bsp(g, x, z);
@@ -102,8 +107,8 @@ const W = (() => {
   const P = s => { const f = clamp(s / 2, 0, PN - .001), i = f | 0; return lerp(prof[i], prof[i + 1], f - i); };
   // 水面: s=中心, a=流れ方向の半幅, b=横の半幅。schwarz/zmutt などは実在の位置
   const waters = [
-    { s: 2570, a: 42, b: 27, lake: 1 }, { s: 3130, a: 5 }, { s: 4330, a: 50, b: 36, lake: 1 }, { s: 5211, a: 4.5 },
-    { s: 5554, a: 5 }, { s: 7117, a: 9 }, { s: 7314, a: 5.5 }, { s: 7640, a: 36, b: 24, lake: 1 }, { s: 7863, a: 4 }, { s: 8151, a: 5 }];
+    { s: 2570, a: 42, b: 27, lake: 1 }, { s: 3130, a: 5 }, { s: 4265, a: 50, b: 36, lake: 1 }, { s: 5220, a: 4.5 },
+    { s: 5554, a: 5 }, { s: 7130, a: 9 }, { s: 7325, a: 5.5 }, { s: 7660, a: 36, b: 24, lake: 1 }, { s: 7885, a: 4 }, { s: 8180, a: 5 }];
   for (const w of waters) {
     const e = w.a + 3, m = w.lake ? 50 : 16; w.y = P(w.s) - .1;
     const y0 = P(w.s - e - m), y1 = P(w.s + e + m);
@@ -126,8 +131,8 @@ const W = (() => {
     if (k < 1) {
       const st = ss(.5, 1.1, steep(x, z)) * (1 - k), sm = 1 - k; let n = step < 17 ? noise(x / 45, z / 45) * 1.4 * sm : 0;
       if (st > .01) {
-        if (step < 60) n += st * ridge(x / 78, z / 78) * 13;
-        if (step < 25) n += st * ridge(x / 31 + 7, z / 31) * 6;
+        if (step < 60) n += st * ridge(x / 78, z / 78) * 2.5;
+        if (step < 25) n += st * ridge(x / 31 + 7, z / 31) * 2.8;
         if (step < 9) n += st * ridge(x / 13, z / 13 + 5) * 2.2;
       }
       y += n;
@@ -166,7 +171,7 @@ const W = (() => {
 
   // ---- ジャンプ台 ----
   const ramps = [];
-  [820, 1240, 1860, 2240, 2517, 2880, 3110, 3330, 3720, 4130, 4560, 5030, 5196, 5400, 5740, 6440, 6800, 7098, 7480, 7850, 8040].forEach((s, i) => {
+  [820, 1240, 1860, 2240, 2517, 2880, 3110, 3330, 3720, 4075, 4560, 5030, 5205, 5400, 5740, 6440, 6800, 7111, 7480, 7872, 8040].forEach((s, i) => {
     const o = clamp(line(s) + (i % 2 ? 6 : -6), -11, 11); ramps.push({ s, off: o, l: 13, w: 3.6, h: i % 3 === 2 ? 2.9 : 2.1 });
   });
   const rampY = (r, s, off) => { const u = (s - r.s + r.l) / r.l; return u < 0 || u > 1 || Math.abs(off - r.off) > r.w ? 0 : r.h * Math.pow(u, 1.7); };
@@ -212,6 +217,6 @@ const W = (() => {
     cells.set(k, l); return l;
   }
   return { T, R, LEN, FIN, TOWN, OC, clamp, lerp, ss, hash, noise, base, steep, h, ground, near, track, at, pos, P, q, aux, waters, level, cliffs, ramps, rampY, width, line, forest, objs, initObstacles,
-    photo, load: async () => { await decode(T.inner); await decode(T.outer);
+    photo, load: async () => { await decode(T.inner); await decode(T.fine); await decode(T.outer);
       for (const [k, f] of [['near', 'data/ground.jpg'], ['far', 'data/ground_far.jpg']]) { const im = new Image(); im.src = f; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); photo[k] = c; if (k === 'near') { const d = x.getImageData(0, 0, c.width, c.height).data; photo.w = c.width; photo.h = c.height; photo.l = new Uint8Array(c.width * c.height); for (let i = 0; i < photo.l.length; i++) photo.l[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; } } } };
 })();

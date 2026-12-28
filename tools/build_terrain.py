@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""実標高データ (AWS Terrain Tiles / EU-DEM) から data/terrain.js を生成する。
-使い方: pip install numpy scipy pillow pyarrow shapely
+"""実標高データ (swissALTI3D と AWS Terrain Tiles / EU-DEM) から data/terrain.js を生成する。
+使い方: pip install numpy scipy pillow pyarrow shapely rasterio
   python3 tools/fetch_overture.py            # ov_*.parquet を作る
-  python3 tools/build_terrain.py [タイル保存先] [ov_*.parquet の場所]
+  python3 tools/build_alti.py 保存先          # alti.npz を作る
+  python3 tools/build_terrain.py [タイル保存先] [ov_*.parquet の場所] [alti.npz]
 """
 import base64, heapq, io, json, math, os, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -39,22 +40,22 @@ M14 = 156543.034 * math.cos(math.radians(46)) / 2 ** 14      # z14 の 1px [m]
 A, X0, Y0 = mosaic(14, 45.955, 7.625, 46.04, 7.785)
 B, BX, BY = mosaic(11, 45.72, 7.3, 46.25, 8.1)
 
-# 山頂 = ワールド原点。EU-DEM は 25m 格子で尖りが鈍るので、実標高 4478m まで補正する
-r0, c0 = np.unravel_index(A.argmax(), A.shape)
-rr, cc = np.mgrid[0:A.shape[0], 0:A.shape[1]]
-R = np.hypot(rr - r0, cc - c0) * M14
-w = np.exp(-(R / 900) ** 2)
-A = A + w * 1.1 * (A - gaussian_filter(A, 14))
-A += (4478 - A[r0, c0]) * np.exp(-R / 110)
-
-# 25m 格子で丸まった 4 本の稜線 (ヘルンリ・フルッケン・リオン・ツムット) の間の壁をえぐり、角錐らしい輪郭に戻す
-ang = np.degrees(np.arctan2(cc - c0, -(rr - r0))) % 360
-RID = [62, 138, 236, 306]
-lobe = np.zeros_like(R)
-for a_, b_ in zip(RID, RID[1:] + [RID[0] + 360]):
-    u = ((ang - a_) % 360) / (b_ - a_); m_ = u < 1
-    lobe[m_] = (4 * u * (1 - u))[m_] ** .75
-A -= 105 * lobe * np.clip(R / 330, 0, 1) * np.exp(-(np.clip(R - 330, 0, None) / 520) ** 2)
+# swissALTI3D (2m, tools/build_alti.py の alti.npz) を z14 の画素へ写す。無い所 (イタリア側の隅) は EU-DEM をなじませる
+from rasterio.warp import transform
+from scipy.ndimage import distance_transform_edt
+Zs = np.load(sys.argv[3]); SW = Zs['m']; bad = ~np.isfinite(SW)
+def lv(rows, cols):
+    px = (X0 * 256 + cols + .5) / (256 * 2 ** 14); py = (Y0 * 256 + rows + .5) / (256 * 2 ** 14)
+    e, n = transform('EPSG:4326', 'EPSG:2056', (px * 360 - 180).ravel(), np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * py)))).ravel())
+    return (float(Zs['n1']) - np.reshape(n, rows.shape)) / 2 - .5, (np.reshape(e, rows.shape) - float(Zs['e0'])) / 2 - .5
+rr, cc = np.mgrid[0:A.shape[0], 0:A.shape[1]].astype(float)
+q_ = lv(rr, cc)
+S_ = map_coordinates(gaussian_filter(np.where(bad, 0, SW), 1.2), q_, order=1, mode='constant', cval=0)
+ok = map_coordinates(gaussian_filter((~bad).astype(np.float32), 1.2), q_, order=1, mode='constant', cval=0) > .999
+k_ = np.clip(distance_transform_edt(ok) / 40, 0, 1); k_ = k_ * k_ * (3 - 2 * k_)
+A = A * (1 - k_) + S_ * k_
+r0, c0 = np.unravel_index(np.argmax(A), A.shape); R = np.hypot(rr - r0, cc - c0) * M14      # 山頂 = ワールド原点
+A += (4478 - A[r0, c0]) * np.exp(-R / 60)
 
 def world(lat, lon):
     x, y = tile_xy(lat, lon, 14)
@@ -65,7 +66,9 @@ def crop(a, r, c, h, w, s):
     R_, C_ = np.mgrid[0:h, 0:w]
     return map_coordinates(a, [r + R_ * s, c + C_ * s], order=1, mode='nearest')
 IR, IC, IH, IW = 60, 40, 700, 900
-inner = crop(gaussian_filter(A, 2.2), IR, IC, IH, IW, 2)
+inner = crop(gaussian_filter(A, .8), IR, IC, IH, IW, 2)
+FR, FC, FH, FW = int(r0 - 250), int(c0 - 215), 470, 590      # 山頂まわりは 6.6m 格子
+fine = A[FR:FR + FH, FC:FC + FW]
 ix, iz = (IC - c0) * M14, (IR - r0) * M14
 
 # 広域 (背景の山々): z11 を 2px おき
@@ -95,10 +98,12 @@ for r in blds:
 
 # ---- コース探索: 山頂 → ヘルンリヒュッテ → シュヴァルツゼー → ツェルマット ----
 # 街の中は実在の通り (川沿いの道 → 教会前の通り) をたどる
+OLD = (2186362, 1492565)      # 下の座標を書いたときの原点 [z14 px]
 STREET = [(6545, -4300), (6622, -4385), (6708, -4466), (6750, -4530), (6792, -4568), (6809, -4601), (6822, -4639), (6834, -4695), (6850, -4728), (6875, -4742), (6889, -4767), (6897, -4804), (6906, -4865), (6918, -4913), (6952, -4962)]
+STREET = [(x + (OLD[0] - X0 * 256 - c0) * M14, z + (OLD[1] - Y0 * 256 - r0) * M14) for x, z in STREET]
 names = [('ヘルンリヒュッテ', 45.9822, 7.6764), ('シュヴァルツゼー', 45.9911, 7.7098), ('ツェルマット', 46.0165, 7.7440)]
 def cell(p): return int(round((p[1] - iz) / STEP)), int(round((p[0] - ix) / STEP))
-G = gaussian_filter(inner, 1.5); gz, gx = np.gradient(G, STEP)
+G = gaussian_filter(inner, 3); gz, gx = np.gradient(G, STEP)
 NB = [(a, b) for a in range(-2, 3) for b in range(-2, 3) if math.gcd(a, b) == 1]
 def path(s, t):
     D = {s: 0}; P = {}; Q = [(0, s)]; done = set()
@@ -140,7 +145,7 @@ y = gaussian_filter1d(y, 6, mode='nearest')
 lo = np.minimum.accumulate(y); hi = np.maximum.accumulate(y[::-1])[::-1]
 y = gaussian_filter1d((lo + hi) / 2, 10, mode='nearest'); y[0] = 4478
 for _ in range(3):
-    for i in range(len(y) - 1, 1, -1): y[i - 1] = max(y[i - 1], y[i] + (.075 if i < len(y) - 200 else .045) * DS)
+    for i in range(len(y) - 1, 1, -1): y[i - 1] = max(y[i - 1], y[i] + (.075 if i < len(y) - 200 else .034) * DS)
     y = gaussian_filter1d(y, 4, mode='nearest')
 y += (4478 - y[0]) * np.exp(-np.arange(len(y)) / 6.)
 cps = []
@@ -186,9 +191,9 @@ sl = np.degrees(np.arctan(-np.diff(y) / DS))
 print('length', len(P) * DS, 'finish', y[-1], 'cp', cps, [round(y[c['s'] // DS]) for c in cps])
 print('slope each 300m', sl[::30].round(1), 'max', sl.max(), 'cut', (y - raw).min().round(), (y - raw).max().round())
 
-def png16(a):
-    """0.125m 刻みの 16bit を横方向差分にして R/G に格納した PNG"""
-    q = np.round(a * 8).astype(np.int64)
+def png16(a, u=8):
+    """1/u m 刻みの 16bit を横方向差分にして R/G に格納した PNG"""
+    q = np.round(a * u).astype(np.int64)
     d = q.copy(); d[:, 1:] -= q[:, :-1]; d[1:, 0] = q[1:, 0] - q[:-1, 0]
     d = (d % 65536)
     m = ((d + 32768) % 65536)
@@ -197,14 +202,15 @@ def png16(a):
     return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()
 out = {
     'origin': [X0 * 256 + int(c0), Y0 * 256 + int(r0)],
-    'inner': {'x': round(ix, 2), 'z': round(iz, 2), 'step': round(STEP, 5), 'w': IW, 'h': IH, 'png': png16(inner)},
-    'outer': {'x': round(-sx * MO, 2), 'z': round(-sy * MO, 2), 'step': round(MO * 2, 5), 'w': OW, 'h': OH, 'png': png16(outer)},
+    'inner': {'x': round(ix, 2), 'z': round(iz, 2), 'step': round(STEP, 5), 'w': IW, 'h': IH, 'u': 4, 'png': png16(inner, 4)},
+    'fine': {'x': round((FC - c0) * M14, 2), 'z': round((FR - r0) * M14, 2), 'step': round(M14, 5), 'w': FW, 'h': FH, 'u': 4, 'png': png16(fine, 4)},
+    'outer': {'x': round(-sx * MO, 2), 'z': round(-sy * MO, 2), 'step': round(MO * 2, 5), 'w': OW, 'h': OH, 'u': 4, 'png': png16(outer, 4)},
     'route': {'ds': DS, 'x': P[:, 0].round(1).tolist(), 'z': P[:, 1].round(1).tolist(), 'y': y.round(2).tolist(), 'cps': cps},
     'town': {'b': B_, 'roads': rd, 'rivers': rv, 'church': [round(church.x, 1), round(church.y, 1)], 'streams': xs},
 }
 os.makedirs(os.path.join(ROOT, 'data'), exist_ok=True)
 with open(os.path.join(ROOT, 'data', 'terrain.js'), 'w') as f:
-    f.write('// tools/build_terrain.py が生成。標高: AWS Terrain Tiles (EU-DEM, Copernicus)\nwindow.TERRAIN = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n')
+    f.write('// tools/build_terrain.py が生成。標高: © swisstopo (swissALTI3D)、周辺は AWS Terrain Tiles (EU-DEM, Copernicus)\nwindow.TERRAIN = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n')
 print('bytes', os.path.getsize(os.path.join(ROOT, 'data', 'terrain.js')))
 if os.environ.get('PREVIEW'):
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as p
